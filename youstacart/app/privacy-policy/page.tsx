@@ -1,0 +1,5 @@
+import Legal from "@/components/Legal";
+export const metadata = { title: "Privacy Policy" };
+export default function Page() {
+  return <Legal title="Privacy Policy" sections={[["Information We Collect", "We collect details you provide such as name, phone, email and address when you register or place an order, plus basic device and usage data to improve our service."], ["How We Use It", "Your data is used to process orders, deliver products, provide support, prevent fraud and — with your consent — send offers. Sellers receive only the details needed to fulfil your order."], ["Sharing", "We never sell your personal data. We share it only with sellers, logistics and payment partners as required to complete your purchase, or when required by law."], ["Security", "Payments are processed by PCI-DSS compliant gateways. We use encryption and access controls to protect your information."], ["Your Rights", "You can access, correct or delete your account data at any time by contacting support@youstacart.com."]]} />;
+}
