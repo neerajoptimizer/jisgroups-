@@ -1,30 +1,15 @@
-import nodemailer, { type Transporter } from "nodemailer";
-import { site } from "./site";
+import { site } from "../lib/site";
+import type { Env } from "./env";
 
 /**
- * SMTP delivery — defaults to Gmail. Set in the hosting environment:
- *   SMTP_USER  = jagdeeps5572@gmail.com
- *   SMTP_PASS  = 16-character Gmail App Password (not the normal Gmail password)
- * Optional: SMTP_HOST / SMTP_PORT (other providers), ENQUIRY_TO_EMAIL (defaults to SMTP_USER).
+ * Enquiry emails over HTTP APIs (Cloudflare Workers cannot use SMTP libraries).
+ * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY) → FormSubmit (no account needed;
+ * one-time "Activate Form" click in the inbox, and it auto-replies to the customer itself).
  */
-export const smtpConfigured = () => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+export type Data = Partial<Record<string, string>>;
 
-let transporter: Transporter | null = null;
-function transport() {
-  if (!transporter) {
-    const port = Number(process.env.SMTP_PORT || 465);
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || "smtp.gmail.com",
-      port,
-      secure: port === 465,
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS?.replace(/\s+/g, "") },
-    });
-  }
-  return transporter;
-}
-
-const from = () => `"${site.name}" <${process.env.SMTP_USER}>`;
-export const ownerInbox = () => process.env.ENQUIRY_TO_EMAIL || process.env.SMTP_USER || "";
+export const ownerInbox = (env: Env) =>
+  env.ENQUIRY_TO_EMAIL || site.emails.find((e) => e.endsWith("@gmail.com")) || site.emails[0];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -70,11 +55,10 @@ function table(rows: [string, string][]) {
     .join("")}</table>`;
 }
 
-type Data = Partial<Record<string, string>>;
 const rowsOf = (d: Data) => Object.entries(LABELS).filter(([k]) => d[k]).map(([k, label]) => [label, d[k]!] as [string, string]);
 
-/** Notification to the business inbox. */
-export async function sendOwnerNotification(d: Data) {
+
+function ownerEmail(d: Data) {
   const subject = `New enquiry: ${d.service} × ${d.quantity} — ${d.company} (${d.city})`;
   const heading = "New business enquiry";
   const html = layout(
@@ -86,15 +70,11 @@ ${table(rowsOf(d))}
 ${d.email ? `&nbsp;<a href="mailto:${esc(d.email)}" style="display:inline-block;background:#16161a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Reply by email</a>` : ""}
 </p>`,
   );
-  const text = `${heading}\n\n${rowsOf(d).map(([k, v]) => `${k}: ${v}`).join("\n")}`;
-  await transport().sendMail({ from: from(), to: ownerInbox(), replyTo: d.email || undefined, subject, html, text });
+  return { subject, html, text: `${heading}\n\n${rowsOf(d).map(([k, v]) => `${k}: ${v}`).join("\n")}` };
 }
 
-/** Confirmation to the person who filled in the form. */
-export async function sendCustomerConfirmation(d: Data) {
-  if (!d.email) return;
+function customerEmail(d: Data) {
   const first = (d.name || "").split(" ")[0] || "there";
-  const subject = `Thank you for your enquiry — ${site.name}`;
   const intro = `Thank you for contacting ${esc(site.name)}. We have received your requirement and our business team will contact you <strong>within 24 hours</strong> with a tailored proposal.`;
   const summary = ([["Service", d.service], ["Manpower quantity", d.quantity], ["City / Location", d.city], ["Company", d.company]] as [string, string | undefined][]).filter(
     (r): r is [string, string] => !!r[1],
@@ -109,18 +89,46 @@ ${table(summary)}
 <p style="margin:18px 0 0;font-size:15px;line-height:1.6">Warm regards,<br><strong>Team ${esc(site.name)}</strong></p>`,
   );
   const text = `Dear ${first},\n\n${intro.replace(/<[^>]+>/g, "")}\n\n${summary.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nCall or WhatsApp ${site.phone}, or reply to this email.\n\nTeam ${site.name}`;
-  await transport().sendMail({ from: from(), to: d.email, replyTo: ownerInbox(), subject, html, text });
+  return { subject: `Thank you for your enquiry — ${site.name}`, html, text };
 }
 
-/**
- * Fallback when SMTP isn't configured: FormSubmit (formsubmit.co) emails the enquiry to the
- * business inbox and auto-replies to the customer. Needs a one-time "Activate Form" click in
- * that inbox. Set FORMSUBMIT_DISABLED=1 to turn it off.
- */
-export const formsubmitEnabled = () => !smtpConfigured() && !process.env.FORMSUBMIT_DISABLED;
+type Mail = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
-export async function sendViaFormSubmit(d: Data) {
-  const to = process.env.ENQUIRY_TO_EMAIL || site.emails.find((e) => e.endsWith("@gmail.com")) || site.emails[0];
+function parseFrom(env: Env) {
+  const raw = env.EMAIL_FROM || `${site.name} <${ownerInbox(env)}>`;
+  const m = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  return m ? { name: m[1].trim() || site.name, email: m[2].trim() } : { name: site.name, email: raw.trim() };
+}
+
+async function sendBrevo(env: Env, m: Mail) {
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": env.BREVO_API_KEY!, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      sender: parseFrom(env),
+      to: [{ email: m.to }],
+      replyTo: m.replyTo ? { email: m.replyTo } : undefined,
+      subject: m.subject,
+      htmlContent: m.html,
+      textContent: m.text,
+    }),
+  });
+  if (!res.ok) throw new Error(`Brevo ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+async function sendResend(env: Env, m: Mail) {
+  const f = parseFrom(env);
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: `${f.name} <${f.email}>`, to: [m.to], reply_to: m.replyTo, subject: m.subject, html: m.html, text: m.text }),
+  });
+  if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text()).slice(0, 200)}`);
+}
+
+const apiProvider = (env: Env) => (env.BREVO_API_KEY ? sendBrevo : env.RESEND_API_KEY ? sendResend : null);
+
+async function sendViaFormSubmit(env: Env, d: Data) {
   const payload: Record<string, string> = {
     _subject: `New enquiry: ${d.service} × ${d.quantity} — ${d.company} (${d.city})`,
     _template: "table",
@@ -131,11 +139,34 @@ export async function sendViaFormSubmit(d: Data) {
     payload.email = d.email; // FormSubmit sends _autoresponse to this address and sets Reply-To
     payload._autoresponse = `Dear ${d.name}, thank you for contacting ${site.name}. We have received your requirement for ${d.service} (${d.quantity}) in ${d.city}. Our business team will contact you within 24 hours with a tailored proposal. Need us sooner? Call or WhatsApp ${site.phone}. — Team ${site.name}, ${site.legalName}, ${site.address.full}`;
   }
-  const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
+  const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(ownerInbox(env))}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", Origin: site.url, Referer: `${site.url}${d.page || "/"}` },
     body: JSON.stringify(payload),
   });
-  const json = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string };
-  if (!res.ok || String(json.success) !== "true") throw new Error(`FormSubmit: ${json.message || res.status}`);
+  const j = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string };
+  if (!res.ok || String(j.success) !== "true") throw new Error(`FormSubmit: ${j.message || res.status}`);
+}
+
+/** Deliver an enquiry to the business inbox. Returns false only when no channel is configured. */
+export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
+  const send = apiProvider(env);
+  if (send) {
+    await send(env, { to: ownerInbox(env), replyTo: d.email || undefined, ...ownerEmail(d) });
+    return true;
+  }
+  if (env.FORMSUBMIT_DISABLED) return false;
+  await sendViaFormSubmit(env, d).catch((err: Error) => {
+    // Before the one-time activation click, don't show customers an error — log it instead.
+    if (/activat/i.test(err.message)) return console.error("[enquiry] FormSubmit not activated yet", d);
+    throw err;
+  });
+  return true;
+}
+
+/** Branded confirmation to the customer (FormSubmit sends its own plain auto-reply instead). */
+export async function confirmToCustomer(env: Env, d: Data) {
+  const send = apiProvider(env);
+  if (!send || !d.email) return;
+  await send(env, { to: d.email, replyTo: ownerInbox(env), ...customerEmail(d) });
 }

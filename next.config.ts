@@ -1,32 +1,13 @@
 import type { NextConfig } from "next";
 
+// Static export for Cloudflare Pages: every page is pre-rendered to plain HTML and served from
+// Cloudflare's CDN (unlimited requests/bandwidth on the free plan). The form and captcha APIs live
+// in /functions (Cloudflare Pages Functions). Redirects and security headers are in
+// public/_redirects and public/_headers. Images are pre-sized files, so no on-the-fly optimisation.
 const nextConfig: NextConfig = {
+  output: "export",
   poweredByHeader: false,
-  // Keep Vercel image-optimisation usage small and bounded (Hobby plan has a monthly cap):
-  // one output format, a short list of widths and one quality = a fixed, small set of
-  // variants per image, each cached for 31 days so it is generated at most once a month.
-  images: {
-    formats: ["image/webp"],
-    deviceSizes: [640, 828, 1200, 1920],
-    imageSizes: [64, 128, 256, 384],
-    qualities: [75],
-    minimumCacheTTL: 2678400,
-  },
-  async redirects() {
-    return [{ source: "/careers", destination: "/", permanent: true }];
-  },
-  async headers() {
-    return [
-      {
-        source: "/(.*)",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-        ],
-      },
-    ];
-  },
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
