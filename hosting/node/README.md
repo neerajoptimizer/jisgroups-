@@ -69,3 +69,6 @@ Use systemd with a dedicated unprivileged user and `Restart=on-failure`.
 Deploy the full `build/node/` tree alongside `out/`. nginx should serve only
 `out/`, with clean URL `.html` resolution and a real 404. Do not put source,
 environment files, or `build/node/` under the public document root.
+
+For automatic deployment on pushes to `main`, see
+[GitHub Actions setup](github-actions.md).

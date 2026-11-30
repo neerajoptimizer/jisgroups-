@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Exercise the deployment transaction in a temporary sandbox, without sudo or a VPS."""
+import hashlib
+import io
+import json
+import os
+import pathlib
+import shlex
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+
+SCRIPT = pathlib.Path(__file__).with_name("deploy.sh")
+SHA = "a" * 40
+RELEASE = f"{SHA}-123-1"
+
+
+class DeploymentTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="jis-deploy-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = pathlib.Path(self.temp.name)
+        self.site = self.root / "site"
+        self.old = self.site / "releases" / "previous-release"
+        self.old.mkdir(parents=True)
+        (self.old / "old-content").write_text("retain me")
+        (self.site / "current").symlink_to(self.old)
+        self.env_file = self.root / "api.env"
+        self.env_file.write_text("CAPTCHA_SECRET=not-read-by-deployer\n")
+        self.mode = self.root / "mode"
+        self.mode.write_text("success")
+        self.log = self.root / "service.log"
+        self.fake_systemctl = self.make_command("systemctl", '''
+import os, pathlib, signal, sys
+site, mode_file, log = map(pathlib.Path, sys.argv[1:4])
+args = sys.argv[4:]
+is_new = (site / "current").resolve().name != "previous-release"
+mode = mode_file.read_text()
+if args[0] == "restart":
+    with log.open("a") as f: f.write(("new" if is_new else "previous") + "\\n")
+    if is_new and mode == "restart-fails": sys.exit(1)
+    if is_new and mode == "interrupt": os.kill(os.getppid(), signal.SIGTERM)
+sys.exit(0)
+''', self.site, self.mode, self.log)
+        self.fake_curl = self.make_command("curl", '''
+import json, pathlib, sys
+site, mode_file = map(pathlib.Path, sys.argv[1:3])
+args = sys.argv[3:]
+mode = mode_file.read_text()
+is_new = (site / "current").resolve().name != "previous-release"
+url = args[-1]
+if is_new and mode == "health-fails": sys.exit(22)
+if url.endswith("/deployment.json"):
+    if mode == "wrong-version": print('{"sha":"wrong"}')
+    else: print((site / "current/out/deployment.json").read_text())
+elif url.endswith("/healthz"): print('{"ok":true}')
+elif url.endswith("/api/captcha"): print('{"provider":"math"}')
+else: print("<html>JIS</html>")
+''', self.site, self.mode)
+        # Only the generated fixture script has alternate paths/commands or a relaxed UID check.
+        # The production script has no environment overrides for privileged locations.
+        source = SCRIPT.read_text()
+        replacements = {
+            "readonly SITE_ROOT=/var/www/jis-group": f"readonly SITE_ROOT={shlex.quote(str(self.site))}",
+            "readonly ENV_FILE=/etc/jis-group.env": f"readonly ENV_FILE={shlex.quote(str(self.env_file))}",
+            "readonly SYSTEMCTL=/usr/bin/systemctl": f"readonly SYSTEMCTL={shlex.quote(str(self.fake_systemctl))}",
+            "readonly CURL=/usr/bin/curl": f"readonly CURL={shlex.quote(str(self.fake_curl))}",
+            "readonly NODE=/usr/bin/node": "readonly NODE=/usr/bin/true",
+            "readonly CHOWN=/usr/bin/chown": "readonly CHOWN=/usr/bin/true",
+            "readonly SLEEP=/usr/bin/sleep": "readonly SLEEP=/usr/bin/true",
+            "readonly REQUIRE_ROOT=1": "readonly REQUIRE_ROOT=0",
+        }
+        for original, replacement in replacements.items():
+            self.assertEqual(source.count(original), 1, original)
+            source = source.replace(original, replacement)
+        self.script = self.root / "deploy.sh"
+        self.script.write_text(source)
+
+    def make_command(self, name, python, *args):
+        program = self.root / f"{name}.py"
+        program.write_text(python)
+        command = self.root / name
+        command.write_text("#!/bin/sh\nexec /usr/bin/python3 " + " ".join(shlex.quote(str(arg)) for arg in [program, *args]) + ' "$@"\n')
+        command.chmod(0o755)
+        return command
+
+    def artifact(self, extra=None, release_sha=SHA):
+        archive = self.root / "artifact.tar.gz"
+        files = {
+            "out/index.html": b"<html>JIS</html>",
+            "out/deployment.json": json.dumps({"sha": SHA}).encode(),
+            "build/node/hosting/node/server.js": b"console.log('compiled API');\n",
+            "RELEASE_SHA": release_sha.encode(),
+        }
+        with tarfile.open(archive, "w:gz") as output:
+            for name, data in files.items():
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                output.addfile(member, io.BytesIO(data))
+            if extra is not None:
+                output.addfile(extra, io.BytesIO(b"x") if extra.isfile() else None)
+        return archive
+
+    def deploy(self, archive=None, checksum=None):
+        archive = archive or self.artifact()
+        checksum = checksum or hashlib.sha256(archive.read_bytes()).hexdigest()
+        result = subprocess.run(["bash", str(self.script), RELEASE, str(archive), checksum], capture_output=True, text=True, timeout=25)
+        self.assertFalse(list(self.site.glob(".staging-*")), result.stderr)
+        self.assertTrue((self.old / "old-content").is_file(), result.stderr)
+        return result
+
+    def assert_prior_release(self):
+        self.assertEqual((self.site / "current").resolve(), self.old)
+
+    def test_success_installs_exact_release_and_keeps_previous(self):
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.site / "current").resolve(), self.site / "releases" / RELEASE)
+        self.assertEqual((self.site / "current/RELEASE_SHA").read_text(), SHA)
+        self.assertEqual(self.log.read_text().splitlines(), ["new"])
+
+    def test_checksum_failure_does_not_switch_or_restart(self):
+        result = self.deploy(checksum="0" * 64)
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertFalse(self.log.exists())
+
+    def test_bad_commit_does_not_switch(self):
+        result = self.deploy(self.artifact(release_sha="b" * 40))
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+
+    def test_traversal_and_secret_files_are_rejected(self):
+        for name in ["out/../../escaped", "/escaped", "out/.env", "server/secrets", "out/index.html"]:
+            with self.subTest(name=name):
+                member = tarfile.TarInfo(name)
+                member.size = 1
+                result = self.deploy(self.artifact(extra=member))
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_prior_release()
+                self.assertFalse((self.root / "escaped").exists())
+
+    def test_archive_links_are_rejected(self):
+        for kind in [tarfile.SYMTYPE, tarfile.LNKTYPE]:
+            with self.subTest(kind=kind):
+                member = tarfile.TarInfo("out/link")
+                member.type = kind
+                member.linkname = "/etc/passwd"
+                result = self.deploy(self.artifact(extra=member))
+                self.assertNotEqual(result.returncode, 0)
+                self.assert_prior_release()
+
+    def test_restart_failure_restores_symlink_and_restarts_previous(self):
+        self.mode.write_text("restart-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_health_failure_rolls_back(self):
+        self.mode.write_text("health-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_wrong_served_version_rolls_back(self):
+        self.mode.write_text("wrong-version")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+
+    def test_interrupt_after_switch_rolls_back(self):
+        self.mode.write_text("interrupt")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_existing_release_is_never_overwritten(self):
+        existing = self.site / "releases" / RELEASE
+        existing.mkdir()
+        (existing / "keep").write_text("original")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual((existing / "keep").read_text(), "original")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -72,3 +72,6 @@ The production domain is `https://jisgroup.in`. Nginx serves `out/` and forwards
 to a Node service. See [hosting/node/README.md](hosting/node/README.md) for build and runtime commands.
 The checked-in Nginx and systemd templates use `/var/www/jis-group/current`, port 3410, and
 `/etc/jis-group.env`. Keep runtime secrets outside the checkout. `next start` does not serve this static export.
+
+GitHub Actions builds and tests pull requests to `main`, then deploys pushes to `main` with health checks
+and rollback. See [GitHub Actions setup](hosting/node/github-actions.md) for the required repository secrets.

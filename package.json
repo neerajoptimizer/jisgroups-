@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:api": "tsc -p hosting/node/tsconfig.json",
+    "test:api": "node hosting/node/smoke.mjs",
+    "test:deploy": "python3 hosting/node/test-deploy.py",
     "start": "next start",
     "lint": "tsc --noEmit"
   },

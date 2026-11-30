@@ -1,0 +1,168 @@
+name: CI and deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jis-group-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build and test
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SITE_URL: https://jisgroup.in
+      NEXT_PUBLIC_GTM_ID: ${{ vars.NEXT_PUBLIC_GTM_ID || 'GTM-PGMMKKH9' }}
+      NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build static website and API
+        run: |
+          npm run build
+          npm run build:api
+
+      - name: Test API and deployment rollback
+        run: |
+          npm run test:api
+          bash -n hosting/node/deploy.sh
+          npm run test:deploy
+
+      - name: Package tested release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          artifact_dir="$RUNNER_TEMP/jis-release"
+          mkdir -p "$artifact_dir"
+          printf '%s\n' "$GITHUB_SHA" > RELEASE_SHA
+          node -e 'require("node:fs").writeFileSync("out/deployment.json", JSON.stringify({sha: process.env.GITHUB_SHA}) + "\n")'
+          tar -czf "$artifact_dir/release.tar.gz" out build/node RELEASE_SHA
+          cp hosting/node/deploy.sh "$artifact_dir/deploy.sh"
+          cd "$artifact_dir"
+          sha256sum release.tar.gz deploy.sh > SHA256SUMS
+
+      - name: Save release artifact
+        id: artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: jis-group-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/jis-release/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  deploy:
+    name: Deploy production
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://jisgroup.in
+    steps:
+      - name: Download tested release
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          merge-multiple: true
+          path: release
+
+      - name: Require the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$GITHUB_SHA" != "$main_sha" ]]; then
+            echo 'This run is no longer the current main commit; deployment skipped.' >&2
+            exit 1
+          fi
+
+      - name: Upload and activate release
+        working-directory: release
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ vars.VPS_PORT || '22' }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for name in VPS_HOST VPS_USER VPS_PORT VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing required configuration: $name" >&2
+              exit 1
+            fi
+          done
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo 'Invalid VPS_HOST'; exit 1; }
+          [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo 'Invalid VPS_USER'; exit 1; }
+          [[ "$VPS_PORT" =~ ^[1-9][0-9]{0,4}$ ]] && (( VPS_PORT <= 65535 )) || { echo 'Invalid VPS_PORT'; exit 1; }
+          sha256sum --check SHA256SUMS
+          release_id="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          remote_dir="/tmp/jis-group-$release_id"
+          ssh_dir="$RUNNER_TEMP/jis-ssh"
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$ssh_dir/key"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/key" "$ssh_dir/known_hosts"
+          ssh-keygen -y -f "$ssh_dir/key" > /dev/null
+          ssh_options=(-i "$ssh_dir/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          target="$VPS_USER@$VPS_HOST"
+          remote_created=0
+          cleanup() {
+            status=$?
+            trap - EXIT
+            if (( remote_created )); then
+              ssh "${ssh_options[@]}" -p "$VPS_PORT" "$target" "rm -f '$remote_dir/release.tar.gz' '$remote_dir/deploy.sh'; rmdir '$remote_dir' 2>/dev/null || true" || true
+            fi
+            rm -f "$ssh_dir/key" "$ssh_dir/known_hosts"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          ssh "${ssh_options[@]}" -p "$VPS_PORT" "$target" "umask 077; mkdir '$remote_dir'"
+          remote_created=1
+          scp "${ssh_options[@]}" -P "$VPS_PORT" release.tar.gz deploy.sh "$target:$remote_dir/"
+          archive_sha="$(sha256sum release.tar.gz | cut -d ' ' -f 1)"
+          ssh "${ssh_options[@]}" -p "$VPS_PORT" "$target" "sudo -n bash '$remote_dir/deploy.sh' '$release_id' '$remote_dir/release.tar.gz' '$archive_sha'"
+
+      - name: Verify public deployment
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 --max-time 20 https://jisgroup.in/deployment.json |
+            jq --exit-status --arg sha "$EXPECTED_SHA" '.sha == $sha'
+          curl --fail --silent --show-error --max-time 20 https://jisgroup.in/api/captcha |
+            jq --exit-status '.provider == "math" or .provider == "recaptcha"'
+          printf 'Deployed `%s` to https://jisgroup.in\n' "$EXPECTED_SHA" >> "$GITHUB_STEP_SUMMARY"
