@@ -59,3 +59,9 @@ submissions are only logged to the server console.
 - Set `NEXT_PUBLIC_SITE_URL` to the real domain and add the site to Google Search Console (`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`), then submit `/sitemap.xml`
 - Confirm the PIN code (the old site shows both 201307 and 201309) in `lib/site.ts`
 - Update the Google Business Profile with the same name, address and phone (NAP) used on the site
+
+## Hosting on cPanel / any Apache + PHP host
+
+`npm run build` writes the static site to `out/`. Copy `out/` plus `hosting/php/` (its `.htaccess` and `api/`
+folder) into `public_html/`, then copy `api/config.sample.php` to `api/config.php` and fill it in. The PHP
+endpoints (`/api/captcha`, `/api/enquiry`) replace the Cloudflare Functions and send email with PHP `mail()`.

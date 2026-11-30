@@ -1,0 +1,50 @@
+# JIS Group website — Apache / cPanel configuration
+Options -MultiViews -Indexes
+DirectorySlash Off
+DirectoryIndex index.html
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# jisgroup.in -> https://www.jisgroup.in ; force HTTPS on www
+RewriteCond %{HTTP_HOST} ^jisgroup\.in$ [NC]
+RewriteRule ^ https://www.jisgroup.in%{REQUEST_URI} [L,R=301]
+RewriteCond %{HTTP_HOST} ^www\.jisgroup\.in$ [NC]
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://www.jisgroup.in%{REQUEST_URI} [L,R=301]
+
+# Old pages
+RewriteRule ^careers/?$ / [L,R=301]
+
+# Form APIs
+RewriteRule ^api/captcha/?$ api/captcha.php [L]
+RewriteRule ^api/enquiry/?$ api/enquiry.php [L]
+
+# Never serve PHP helpers/config directly
+RewriteRule ^api/(_lib|config|config\.sample)\.php$ - [F,L]
+
+# Clean URLs: /about -> about.html, /services/x/ -> services/x.html
+RewriteRule ^(.+)/$ /$1 [L,R=301]
+RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+RewriteRule ^(.+?)$ $1.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Frame-Options "SAMEORIGIN"
+<FilesMatch "\.(js|css|woff2)$">
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</FilesMatch>
+<FilesMatch "\.(jpg|jpeg|png|webp|svg|ico)$">
+  Header set Cache-Control "public, max-age=2592000"
+</FilesMatch>
+</IfModule>
+
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json image/svg+xml text/xml
+</IfModule>
+
+AddType application/manifest+json .webmanifest

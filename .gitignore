@@ -8,3 +8,6 @@ next-env.d.ts
 .DS_Store
 
 .wrangler
+
+/backup
+hosting/php/api/config.php
