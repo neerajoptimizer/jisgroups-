@@ -8,7 +8,7 @@ Next.js 16 (App Router) + Tailwind CSS 4 + TypeScript website for **JIS Business
 npm install
 cp .env.example .env.local   # set NEXT_PUBLIC_SITE_URL and an enquiry delivery option
 npm run dev                  # http://localhost:3000
-npm run build && npm start   # production
+npm run build               # static production files in out/
 ```
 
 ## Pages (≈320, all statically generated)
@@ -46,13 +46,13 @@ All copy lives in `lib/`:
 ## Enquiry forms
 
 Forms post to `/api/enquiry` (validation, honeypot, basic rate limit), then redirect to `/thank-you`.
-With `SMTP_USER` + `SMTP_PASS` set (Gmail App Password), each submission sends:
+With `BREVO_API_KEY` or `RESEND_API_KEY` and a verified `EMAIL_FROM` set, each submission sends:
 
-1. a notification to `ENQUIRY_TO_EMAIL` (defaults to `SMTP_USER`), with Reply-To set to the customer;
+1. a notification to `ENQUIRY_TO_EMAIL` (defaults to the site's Gmail address), with Reply-To set to the customer;
 2. a branded confirmation to the customer (when they gave an email), with Reply-To set to you.
 
-`ENQUIRY_WEBHOOK_URL` can additionally forward each enquiry as JSON. Without any channel configured,
-submissions are only logged to the server console.
+`ENQUIRY_WEBHOOK_URL` can additionally forward each enquiry as JSON. Without an email API key,
+the Node and Cloudflare handlers use FormSubmit, which requires one-time inbox activation.
 
 ## Before going live
 
@@ -65,3 +65,10 @@ submissions are only logged to the server console.
 `npm run build` writes the static site to `out/`. Copy `out/` plus `hosting/php/` (its `.htaccess` and `api/`
 folder) into `public_html/`, then copy `api/config.sample.php` to `api/config.php` and fill it in. The PHP
 endpoints (`/api/captcha`, `/api/enquiry`) replace the Cloudflare Functions and send email with PHP `mail()`.
+
+## Hosting on the VPS
+
+The production domain is `https://jisgroup.in`. Nginx serves `out/` and forwards the two form API routes
+to a Node service. See [hosting/node/README.md](hosting/node/README.md) for build and runtime commands.
+The checked-in Nginx and systemd templates use `/var/www/jis-group/current`, port 3410, and
+`/etc/jis-group.env`. Keep runtime secrets outside the checkout. `next start` does not serve this static export.

@@ -2,7 +2,7 @@ export const site = {
   name: "JIS Group",
   legalName: "JIS Business Solutions Pvt. Ltd.",
   shortName: "JIS Group",
-  url: ((typeof process !== "undefined" && process.env.NEXT_PUBLIC_SITE_URL) || "https://www.jisgroup.in").replace(/\/$/, ""),
+  url: ((typeof process !== "undefined" && process.env.NEXT_PUBLIC_SITE_URL) || "https://jisgroup.in").replace(/\/$/, ""),
   gtmId: (typeof process !== "undefined" && process.env.NEXT_PUBLIC_GTM_ID) || "GTM-PGMMKKH9",
   tagline: "Security, Housekeeping & Facility Management Services Across India",
   description:

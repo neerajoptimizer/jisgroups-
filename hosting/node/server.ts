@@ -1,0 +1,144 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { isIP } from "node:net";
+import { onRequestGet } from "../../functions/api/captcha";
+import { onRequestPost } from "../../functions/api/enquiry";
+import { json, type Env } from "../../server/env";
+
+const MAX_BODY_BYTES = 20_000;
+const port = Number(process.env.PORT || "3410");
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid PORT.");
+if ((process.env.CAPTCHA_SECRET || "").length < 32) {
+  throw new Error("CAPTCHA_SECRET must contain at least 32 characters.");
+}
+
+const names = [
+  "RECAPTCHA_SITE_KEY", "RECAPTCHA_SECRET_KEY", "CAPTCHA_SECRET", "ENQUIRY_TO_EMAIL",
+  "EMAIL_FROM", "BREVO_API_KEY", "RESEND_API_KEY", "FORMSUBMIT_DISABLED", "ENQUIRY_WEBHOOK_URL",
+] as const;
+const env: Env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+
+// Existing shared handlers use fetch. Bound each external request without changing them.
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = (input, init) => {
+  const suppliedSignal = init?.signal || (input instanceof Request ? input.signal : undefined);
+  const deadline = AbortSignal.timeout(10_000);
+  return nativeFetch(input, {
+    ...init,
+    signal: suppliedSignal ? AbortSignal.any([suppliedSignal, deadline]) : deadline,
+  });
+};
+
+class BodyTooLarge extends Error {}
+
+function clientIp(req: IncomingMessage): string {
+  const peer = req.socket.remoteAddress || "";
+  // nginx must overwrite X-Forwarded-For with $remote_addr. Never trust a caller's CF header.
+  if (peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1") {
+    const forwarded = req.headers["x-forwarded-for"];
+    const last = (Array.isArray(forwarded) ? forwarded.at(-1) : forwarded)?.split(",").at(-1)?.trim();
+    if (last && isIP(last)) return last;
+  }
+  return peer;
+}
+
+async function readBody(req: IncomingMessage): Promise<string> {
+  if (Number(req.headers["content-length"] || 0) > MAX_BODY_BYTES) throw new BodyTooLarge();
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        chunks.length = 0;
+        reject(new BodyTooLarge());
+      } else {
+        chunks.push(chunk);
+      }
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+    req.on("aborted", () => reject(new Error("Request aborted.")));
+  });
+}
+
+async function send(res: ServerResponse, response: Response) {
+  const body = Buffer.from(await response.arrayBuffer());
+  if (res.destroyed || res.writableEnded) return;
+  res.statusCode = response.status;
+  response.headers.forEach((value, key) => res.setHeader(key, value));
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (!response.headers.has("cache-control")) res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Length", body.length);
+  res.end(body);
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const path = new URL(req.url || "/", "http://127.0.0.1").pathname.replace(/\/$/, "");
+    const method = req.method || "GET";
+    if (!["/healthz", "/api/captcha", "/api/enquiry"].includes(path)) {
+      req.resume();
+      await send(res, json({ error: "Not found." }, 404));
+      return;
+    }
+    const expectedMethod = path === "/api/enquiry" ? "POST" : "GET";
+    if (method !== expectedMethod) {
+      req.resume();
+      await send(res, json({ error: "Method not allowed." }, 405, { Allow: expectedMethod }));
+      return;
+    }
+    if (path === "/healthz") {
+      req.resume();
+      await send(res, json({ ok: true }));
+      return;
+    }
+    const headers = new Headers();
+    for (const name of ["origin", "content-type"]) {
+      const value = req.headers[name];
+      if (typeof value === "string") headers.set(name, value);
+    }
+    headers.set("cf-connecting-ip", clientIp(req));
+    const body = method === "POST" ? await readBody(req) : undefined;
+    if (body !== undefined) {
+      try {
+        const value: unknown = JSON.parse(body);
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid JSON object.");
+      } catch {
+        await send(res, json({ error: "Invalid request." }, 400));
+        return;
+      }
+    }
+    if (method !== "POST") req.resume();
+    const request = new Request(`http://127.0.0.1${path}`, { method, headers, body });
+    const response = path === "/api/captcha"
+      ? await onRequestGet({ request, env })
+      : await onRequestPost({ request, env });
+    await send(res, response);
+  } catch (error) {
+    if (error instanceof BodyTooLarge) {
+      // Close after responding, so an unbounded chunked body cannot keep the worker occupied.
+      res.setHeader("Connection", "close");
+      await send(res, json({ error: "Request too large." }, 413));
+      req.resume();
+    } else {
+      console.error("[api] request failed", error instanceof Error ? error.name : "UnknownError");
+      await send(res, json({ error: "Unable to process the request." }, 500));
+    }
+  }
+});
+
+server.requestTimeout = 15_000;
+server.headersTimeout = 10_000;
+server.keepAliveTimeout = 5_000;
+server.setTimeout(35_000, (socket) => socket.destroy());
+server.listen(port, "127.0.0.1", () => {
+  const address = server.address();
+  console.log(`JIS enquiry API listening on 127.0.0.1:${typeof address === "object" && address ? address.port : port}`);
+});
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.once(signal, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(1), 10_000).unref();
+  });
+}
