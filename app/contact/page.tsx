@@ -17,6 +17,12 @@ const cards = [
   { icon: Building2, title: "Head Office (Operations)", lines: [site.officePhone], href: site.officePhoneHref },
   { icon: Mail, title: "Email us", lines: [...site.emails], href: `mailto:${site.emails[0]}` },
   { icon: MapPin, title: "Head office", lines: [site.address.full], href: site.mapLink },
+  ...site.branchOfficeCities.map((city) => ({
+    icon: MapPin,
+    title: `${city} Office`,
+    lines: [city],
+    href: undefined,
+  })),
   { icon: Clock, title: "Working hours", lines: [site.hours] },
 ];
 

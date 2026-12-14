@@ -2,9 +2,9 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Send } from "lucide-react";
+import { Loader2, Phone, Send } from "lucide-react";
 import { services } from "@/lib/services";
-import { quantityOptions } from "@/lib/site";
+import { quantityOptions, site } from "@/lib/site";
 import { Captcha, type CaptchaHandle } from "./Captcha";
 import { trackLead } from "@/lib/track";
 import { FormTrust } from "./TrustBadges";
@@ -149,10 +149,19 @@ export function EnquiryForm({
             {error}
           </p>
         )}
-        <button type="submit" disabled={status === "loading"} className={variant === "red" ? "btn-dark" : "btn-primary"}>
-          {status === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          {status === "loading" ? "Sending…" : "BOOK NOW"}
-        </button>
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <button type="submit" disabled={status === "loading"} className={variant === "red" ? "btn-dark" : "btn-primary"}>
+            {status === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {status === "loading" ? "Sending…" : "Get a free quote"}
+          </button>
+          <a
+            href={site.phoneHref}
+            aria-label={`Call Now: ${site.phone}`}
+            className={variant === "light" ? "btn border border-ink-100 text-ink-900 hover:border-ink-900" : "btn-ghost"}
+          >
+            <Phone className="h-4 w-4" aria-hidden="true" /> Call Now
+          </a>
+        </div>
         <FormTrust light={variant !== "light"} />
       </div>
     </form>
