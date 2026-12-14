@@ -24,6 +24,7 @@ export const site = {
     country: "IN",
     full: "C-266, 1st Floor, Sector-63, Noida (U.P.) – 201307",
   },
+  branchOfficeCities: ["Delhi", "Gurgaon"],
   geo: { lat: 28.6271, lng: 77.3792 },
   hours: "Mon–Sat 9:30 AM – 6:30 PM · Operations support 24×7",
   mapEmbed:

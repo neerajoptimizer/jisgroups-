@@ -78,6 +78,15 @@ export function Footer() {
                 {site.address.full}
               </address>
             </li>
+            {site.branchOfficeCities.map((city) => (
+              <li key={city} className="flex gap-3">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
+                <address className="not-italic">
+                  <span className="block font-semibold text-white">{city} Office</span>
+                  {city}
+                </address>
+              </li>
+            ))}
             <li className="flex gap-3">
               <Phone className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
               <span>

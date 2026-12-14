@@ -64,7 +64,7 @@ export default function HomePage() {
               <ShieldCheck className="h-4 w-4 text-brand-500" /> PAN India Facility & Manpower Partner
             </p>
             <h1 className="mt-6 text-4xl leading-[1.1] font-extrabold text-white sm:text-5xl xl:text-6xl">
-              Get a Customised <span className="text-brand-500">Staffing Proposal</span> Within 24 Hours.
+              End-to-End <span className="text-brand-500">Manpower &amp; Facility Management</span> Solutions for Businesses.
             </h1>
             <p className="mt-6 max-w-xl text-lg text-white/75">
               Verified security guards, housekeeping staff, lift operators and admin support for corporates and institutions
