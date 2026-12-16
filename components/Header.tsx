@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Clock, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { nav, site } from "@/lib/site";
 import { services, type Service } from "@/lib/services";
@@ -133,6 +133,8 @@ export function Header() {
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [mobileSub, setMobileSub] = useState<MenuKey | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const [menuTop, setMenuTop] = useState(0);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -148,6 +150,15 @@ export function Header() {
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
+  }, [open]);
+
+  // The menu panel starts right under the header, which sits lower while the top bar is still on screen.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => setMenuTop(Math.round(headerRef.current?.getBoundingClientRect().bottom ?? 0));
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [open]);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -181,6 +192,7 @@ export function Header() {
       </div>
 
       <header
+        ref={headerRef}
         className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow ${
           scrolled ? "border-ink-100 shadow-lg shadow-ink-900/5" : "border-transparent"
         }`}
@@ -246,76 +258,86 @@ export function Header() {
           </div>
         </div>
 
-        {open && (
-          <div id="mobile-menu" className="fixed inset-x-0 top-20 bottom-0 z-40 overflow-y-auto border-t border-ink-100 bg-white xl:hidden">
-            <nav aria-label="Mobile" className="container-x py-4">
-              <ul className="divide-y divide-ink-100">
-                {nav.map((item) => {
-                  const menu = "menu" in item ? (item.menu as MenuKey) : null;
-                  const list =
-                    menu === "services"
-                      ? services.map((s) => ({ href: `/services/${s.slug}`, label: s.name }))
-                      : menu === "industries"
-                        ? industries.map((i) => ({ href: `/industries/${i.slug}`, label: i.name }))
-                        : menu === "locations"
-                          ? [...featuredCities.map((c) => ({ href: `/locations/${c.slug}`, label: c.name })), { href: "/locations", label: "All cities →" }]
-                          : [];
-                  return (
-                    <li key={item.href} className="py-1">
-                      <div className="flex items-center justify-between">
-                        <Link href={item.href} className={`block py-3 text-base font-semibold ${isActive(item.href) ? "text-brand-600" : "text-ink-900"}`}>
-                          {item.label}
-                        </Link>
-                        {menu && (
-                          <button
-                            type="button"
-                            aria-label={`Toggle ${item.label} submenu`}
-                            aria-expanded={mobileSub === menu}
-                            onClick={() => setMobileSub(mobileSub === menu ? null : menu)}
-                            className="p-3"
-                          >
-                            <ChevronDown className={`h-4 w-4 transition ${mobileSub === menu ? "rotate-180" : ""}`} />
-                          </button>
-                        )}
-                      </div>
-                      {menu && mobileSub === menu && (
-                        <ul className="grid grid-cols-1 gap-1 pb-3 pl-3 sm:grid-cols-2">
-                          {list.map((l) => (
-                            <li key={l.href}>
-                              <Link href={l.href} className="block py-1.5 text-sm text-ink-500 hover:text-brand-600">
-                                {l.label}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-                {[
-                  { href: "/blog", label: "Insights" },
-                  { href: "/faq", label: "FAQs" },
-                ].map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className="block py-3 text-base font-semibold text-ink-900">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-6 grid gap-3">
-                <Link href="/get-a-quote" className="btn-primary w-full">Get a Free Quote</Link>
-                <a href={site.phoneHref} className="btn-dark w-full">
-                  <Phone className="h-4 w-4" /> Call {site.phone}
-                </a>
-                <a href={site.whatsappHref} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#25D366] text-white">
-                  <WhatsAppIcon className="h-4 w-4" /> Chat on WhatsApp
-                </a>
-              </div>
-            </nav>
-          </div>
-        )}
       </header>
+
+      {/* Outside the header, whose backdrop blur would otherwise shrink this fixed panel to the header's size. */}
+      {open && (
+        <div
+          id="mobile-menu"
+          style={{ top: menuTop }}
+          className="fixed inset-x-0 bottom-0 z-45 overflow-y-auto overscroll-contain border-t border-ink-100 bg-white xl:hidden"
+          onClick={(e) => {
+            // Close on any link, including one to the page that is already open.
+            if ((e.target as Element).closest("a")) setOpen(false);
+          }}
+        >
+          <nav aria-label="Mobile" className="container-x py-4">
+            <ul className="divide-y divide-ink-100">
+              {nav.map((item) => {
+                const menu = "menu" in item ? (item.menu as MenuKey) : null;
+                const list =
+                  menu === "services"
+                    ? services.map((s) => ({ href: `/services/${s.slug}`, label: s.name }))
+                    : menu === "industries"
+                      ? industries.map((i) => ({ href: `/industries/${i.slug}`, label: i.name }))
+                      : menu === "locations"
+                        ? [...featuredCities.map((c) => ({ href: `/locations/${c.slug}`, label: c.name })), { href: "/locations", label: "All cities →" }]
+                        : [];
+                return (
+                  <li key={item.href} className="py-1">
+                    <div className="flex items-center justify-between">
+                      <Link href={item.href} className={`block py-3 text-base font-semibold ${isActive(item.href) ? "text-brand-600" : "text-ink-900"}`}>
+                        {item.label}
+                      </Link>
+                      {menu && (
+                        <button
+                          type="button"
+                          aria-label={`Toggle ${item.label} submenu`}
+                          aria-expanded={mobileSub === menu}
+                          onClick={() => setMobileSub(mobileSub === menu ? null : menu)}
+                          className="p-3"
+                        >
+                          <ChevronDown className={`h-4 w-4 transition ${mobileSub === menu ? "rotate-180" : ""}`} />
+                        </button>
+                      )}
+                    </div>
+                    {menu && mobileSub === menu && (
+                      <ul className="grid grid-cols-1 gap-1 pb-3 pl-3 sm:grid-cols-2">
+                        {list.map((l) => (
+                          <li key={l.href}>
+                            <Link href={l.href} className="block py-1.5 text-sm text-ink-500 hover:text-brand-600">
+                              {l.label}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+              {[
+                { href: "/blog", label: "Insights" },
+                { href: "/faq", label: "FAQs" },
+              ].map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="block py-3 text-base font-semibold text-ink-900">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 grid gap-3">
+              <Link href="/get-a-quote" className="btn-primary w-full">Get a Free Quote</Link>
+              <a href={site.phoneHref} className="btn-dark w-full">
+                <Phone className="h-4 w-4" /> Call {site.phone}
+              </a>
+              <a href={site.whatsappHref} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#25D366] text-white">
+                <WhatsAppIcon className="h-4 w-4" /> Chat on WhatsApp
+              </a>
+            </div>
+          </nav>
+        </div>
+      )}
     </>
   );
 }
