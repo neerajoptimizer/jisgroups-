@@ -1,43 +1,124 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, createHmac } from "node:crypto";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import http from "node:http";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { startFakeGitHub } from "./fake-github.mjs";
+import { verifyTotp } from "../../build/node/server/admin-auth.js";
 
-// Every case stops before mail delivery; credentials and optional delivery channels are cleared.
-const child = spawn(process.execPath, [resolve("build/node/hosting/node/server.js")], {
-  env: {
-    ...process.env,
-    PORT: "0",
-    CAPTCHA_SECRET: "jis-node-adapter-local-smoke-test-secret",
-    RECAPTCHA_SITE_KEY: "",
-    RECAPTCHA_SECRET_KEY: "",
-    BREVO_API_KEY: "",
-    RESEND_API_KEY: "",
-    ENQUIRY_WEBHOOK_URL: "",
-    FORMSUBMIT_DISABLED: "1",
-  },
-  stdio: ["ignore", "pipe", "pipe"],
+// Admin dashboard: accounts made by the real `npm run admin:user` script, and a fake GitHub API.
+const PASSWORD = "correct-horse-battery";
+function makeUser(name, ...flags) {
+  const made = spawnSync(process.execPath, [resolve("hosting/node/admin-user.mjs"), name, ...flags], { input: `${PASSWORD}\n`, encoding: "utf8" });
+  assert.equal(made.status, 0, made.stderr);
+  return made.stdout.trim();
+}
+const writerLine = makeUser("writer", "--role", "editor"); // blog posts only
+assert.match(writerLine, /^writer:editor:pbkdf2_sha256\.600000\.[\w-]{22}\.[\w-]{43}$/);
+const ownerLine = makeUser("owner"); // administrator
+assert.match(ownerLine, /^owner:admin:pbkdf2_sha256\./);
+const secureLine = makeUser("secure", "--2fa"); // administrator with two-step sign-in
+const SECRET = secureLine.split(":")[3];
+assert.match(SECRET, /^[A-Z2-7]{32}$/);
+
+// Authenticator-app codes (RFC 6238), computed independently of the server's implementation.
+const base32 = (s) => Buffer.from([...s].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("").match(/.{8}/g).map((b) => parseInt(b, 2)));
+function totp(secret, step = Math.floor(Date.now() / 30_000)) {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const h = createHmac("sha1", base32(secret)).update(msg).digest();
+  return String((h.readUInt32BE(h[19] & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+const EXISTING = `---
+title: "Existing post"
+description: "An existing article."
+date: "2026-01-02"
+image: "/images/gallery/jis-team.jpg"
+tags: ["Security"]
+related: []
+author: "JIS Group"
+draft: false
+---
+
+Hello.
+`;
+const SETTINGS = readFileSync(resolve("content/settings.json"), "utf8");
+const sharedImages = Object.fromEntries(
+  ["clients", "gallery", "banners", "testimonials", "seo", "brand"].map((dir) => [`public/images/${dir}/shared.webp`, `Original ${dir} image`]),
+);
+const github = await startFakeGitHub({
+  token: "test-token",
+  repo: "jis/site",
+  files: { "content/blog/existing-post.md": EXISTING, "content/blog/same-content.md": EXISTING, "content/settings.json": SETTINGS, ...sharedImages },
 });
-let output = "";
-child.stderr.on("data", (data) => { output = (output + data).slice(-4000); });
-const deadline = setTimeout(() => {
-  child.kill("SIGKILL");
-  console.error("API smoke test timed out.");
-  process.exitCode = 1;
-}, 25_000);
 
-try {
-  const port = await new Promise((resolvePort, reject) => {
+const enquiryFixture = mkdtempSync(join(tmpdir(), "jis-api-enquiries-"));
+// Accepted leads persist only in a temporary folder. Every delivery channel is disabled.
+function startApi(extraEnv = {}) {
+  const child = spawn(process.execPath, [resolve("build/node/hosting/node/server.js")], {
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      JIS_ADMIN_LOCAL_ROOT: "",
+      ADMIN_REPLY_SEND_IN_PREVIEW: "",
+      ENQUIRY_DATA_DIR: enquiryFixture,
+      PORT: "0",
+      ADMIN_USERS: [writerLine, ownerLine, secureLine].join(","),
+      ADMIN_SESSION_SECRET: "jis-node-adapter-local-smoke-admin-secret",
+      ADMIN_ALLOWED_IPS: "",
+      ADMIN_GITHUB_TOKEN: "test-token",
+      ADMIN_GITHUB_REPO: "jis/site",
+      ADMIN_GITHUB_BRANCH: "main",
+      ADMIN_GITHUB_API: github.url,
+      CAPTCHA_SECRET: "jis-node-adapter-local-smoke-test-secret",
+      RECAPTCHA_SITE_KEY: "",
+      RECAPTCHA_SECRET_KEY: "",
+      BREVO_API_KEY: "",
+      RESEND_API_KEY: "",
+      ENQUIRY_WEBHOOK_URL: "",
+      FORMSUBMIT_DISABLED: "1",
+      ...extraEnv,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stderr.on("data", (data) => { output = (output + data).slice(-4000); });
+  const ready = new Promise((resolvePort, reject) => {
     let stdout = "";
     child.stdout.on("data", (data) => {
       stdout += data;
       const match = stdout.match(/listening on 127\.0\.0\.1:(\d+)/);
-      if (match) resolvePort(Number(match[1]));
+      if (match) resolvePort(`http://127.0.0.1:${match[1]}`);
     });
     child.once("error", reject);
     child.once("exit", (code) => reject(new Error(`API exited (${code}): ${output}`)));
   });
-  const origin = `http://127.0.0.1:${port}`;
+  const stop = async () => {
+    child.kill("SIGTERM");
+    if (child.exitCode !== null) return;
+    await new Promise((done) => {
+      const kill = setTimeout(() => { child.kill("SIGKILL"); done(); }, 2000);
+      child.once("exit", () => { clearTimeout(kill); done(); });
+    });
+  };
+  return { child, ready, stop };
+}
+
+const api = startApi();
+let restricted;
+const deadline = setTimeout(() => {
+  api.child.kill("SIGKILL");
+  restricted?.child.kill("SIGKILL");
+  console.error("API smoke test timed out.");
+  process.exitCode = 1;
+}, 120_000);
+
+try {
+  const origin = await api.ready;
   const get = (path, options) => fetch(`${origin}${path}`, { ...options, signal: AbortSignal.timeout(5000) });
   const post = (body, headers = {}) => get("/api/enquiry", {
     method: "POST",
@@ -60,9 +141,14 @@ try {
   const challenge = await response.json();
   assert.equal(challenge.provider, "math");
   assert.equal(typeof challenge.token, "string");
-  const numbers = challenge.question.match(/\d+/g).map(Number);
-  const answer = challenge.question.includes("+") ? numbers[0] + numbers[1] : numbers[0] - numbers[1];
-  assert.equal((await post({ captchaToken: challenge.token, captchaAnswer: String(answer) })).status, 400);
+  // The form needs no captcha: a valid lead is durably received even with notifications disabled.
+  const lead = { name: "Smoke Test", phone: "+91 98765 43210", city: "Noida" };
+  assert.equal((await post(lead)).status, 200);
+  // One open request per person: the same number in another format is refused, not stored twice.
+  response = await post({ ...lead, phone: "098765 43210" });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).duplicate, true);
+  assert.equal((await post({ ...lead, city: "" })).status, 400);
   assert.equal((await post("{")).status, 400);
   assert.equal((await post("null")).status, 400);
   assert.equal((await post("[]")).status, 400);
@@ -99,14 +185,282 @@ try {
     });
     assert.equal(response.status, attempt === 9 ? 429 : 400);
   }
-  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, and body limits. No messages sent.");
+
+  // ---- Admin dashboard ----
+  const admin = (path, { body, cookie, from = "https://jisgroup.in", headers = {}, base = origin } = {}) =>
+    fetch(`${base}/api/admin${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        ...(from ? { Origin: from } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(15_000),
+    });
+  const gitSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
+  const cookieOf = (res) => res.headers.get("set-cookie").split(";")[0];
+
+  assert.equal((await admin("/me")).status, 401);
+  assert.equal((await admin("/unknown")).status, 404);
+  assert.equal((await admin("/constructor")).status, 404);
+  assert.equal((await admin("/posts", { body: {} })).status, 405);
+  assert.equal((await admin("/login", { body: { username: "writer", password: PASSWORD }, from: null })).status, 403);
+  assert.equal((await admin("/login", { body: { username: "writer", password: PASSWORD }, from: "https://evil.example" })).status, 403);
+  // Cloudflare Pages previews may send enquiries, but not use the admin API.
+  assert.equal((await admin("/login", { body: { username: "writer", password: PASSWORD }, from: "https://preview.jis.pages.dev" })).status, 403);
+  assert.equal((await admin("/login", { body: { username: "writer", password: "wrong-password" } })).status, 401);
+  assert.equal((await admin("/login", { body: { username: "nobody", password: PASSWORD } })).status, 401);
+  response = await admin("/login", { body: { username: "Writer", password: PASSWORD } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { user: { name: "writer", role: "editor" } });
+  const setCookie = response.headers.get("set-cookie");
+  assert.match(setCookie, /^jis_admin=[\w-]+\.[\w-]+; Path=\/api\/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=43200$/);
+  const cookie = setCookie.split(";")[0];
+  assert.deepEqual(await (await admin("/me", { cookie })).json(), { user: { name: "writer", role: "editor" }, publishing: true, storage: "github", enquiries: true });
+  // Change significant signature bits, not the unused padding bits of its final base64 character.
+  const forged = cookie.replace(/\.([A-Za-z0-9_-])/, (_, c) => `.${c === "A" ? "B" : "A"}`);
+  assert.equal((await admin("/me", { cookie: forged })).status, 401);
+
+  // Editors manage blog posts only.
+  assert.equal((await admin("/settings", { cookie })).status, 403);
+  assert.equal((await admin("/settings", { cookie, body: {} })).status, 403);
+  assert.equal((await admin("/activity", { cookie })).status, 403);
+
+  // Identical file contents have the same blob SHA, but cold and cached lists keep both slugs.
+  for (let listing = 0; listing < 2; listing++) {
+    response = await admin("/posts", { cookie });
+    assert.equal(response.status, 200);
+    const listed = (await response.json()).posts;
+    assert.deepEqual(listed.map((post) => post.slug).sort(), ["existing-post", "same-content"]);
+    assert.ok(listed.every((post) => post.sha === gitSha(EXISTING)));
+  }
+
+  const webp = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBPVP8 "), Buffer.alloc(64)]).toString("base64");
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]).toString("base64");
+  const draft = {
+    slug: "new-guide",
+    title: "A new guide",
+    description: "What the guide covers.",
+    date: "2026-12-16",
+    image: "/images/gallery/shared.webp",
+    tags: ["Guides"],
+    related: ["security-guard-services"],
+    author: "Writer",
+    draft: false,
+    body: "## First\n\n![client](/images/clients/shared.webp)\n\n![cover](/images/blog/new-guide-aa11bb22.webp)\n\n![photo](/images/blog/new-guide-cc33dd44.webp)",
+  };
+  const images = [
+    { path: "/images/blog/new-guide-aa11bb22.webp", data: webp },
+    { path: "/images/blog/new-guide-cc33dd44.webp", data: webp },
+    { path: "/images/blog/new-guide-unused00.webp", data: webp },
+  ];
+  assert.equal((await admin("/save", { cookie: "", body: { isNew: true, post: draft } })).status, 401);
+  assert.equal((await admin("/save", { cookie, body: { isNew: true, post: { ...draft, slug: "Bad Slug" } } })).status, 400);
+  assert.equal((await admin("/save", { cookie, body: { isNew: true, post: { ...draft, description: "" } } })).status, 400);
+  assert.equal((await admin("/save", { cookie, body: { isNew: true, post: draft, images: [{ ...images[0], data: png }] } })).status, 400);
+  assert.equal((await admin("/save", { cookie, body: { isNew: true, post: { ...draft, image: "javascript:alert(1)" } } })).status, 400);
+
+  // Blog saves cannot overwrite site-wide images, even when the post references the upload.
+  const rejectSharedUploads = async (signedInCookie) => {
+    const head = github.head();
+    const requestCount = github.state.requests.length;
+    for (const [repoPath, original] of Object.entries(sharedImages)) {
+      const path = repoPath.slice("public".length);
+      const response = await admin("/save", {
+        cookie: signedInCookie,
+        body: { isNew: true, post: { ...draft, image: path }, images: [{ path, data: webp }] },
+      });
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /Blog image uploads/);
+      assert.equal(github.file(repoPath).buf.toString(), original);
+    }
+    assert.equal(github.head(), head);
+    assert.equal(github.state.requests.length, requestCount, "Rejected uploads must not write blobs or commits");
+  };
+  await rejectSharedUploads(cookie);
+
+  // A large save (well over the 20 KB enquiry limit) is accepted on /save.
+  const bigBody = `${draft.body}\n\n${"Long paragraph. ".repeat(4000)}`;
+  response = await admin("/save", { cookie, body: { isNew: true, post: { ...draft, body: bigBody }, images } });
+  assert.equal(response.status, 200, await response.clone().text());
+  let saved = await response.json();
+  const stored = github.file("content/blog/new-guide.md");
+  assert.ok(stored);
+  assert.equal(saved.sha, stored.sha);
+  assert.equal(saved.commit, github.head());
+  assert.match(github.message(), /^blog: add "A new guide" \(writer via admin\)$/);
+  assert.ok(stored.buf.toString().startsWith('---\ntitle: "A new guide"\n'));
+  assert.ok(github.file("public/images/blog/new-guide-aa11bb22.webp"));
+  assert.ok(github.file("public/images/blog/new-guide-cc33dd44.webp"));
+  assert.equal(github.file("public/images/blog/new-guide-unused00.webp"), null);
+  // Existing shared cover/body image references remain valid without re-uploading their files.
+  assert.match(stored.buf.toString(), /image: "\/images\/gallery\/shared.webp"/);
+  assert.ok(stored.buf.toString().includes("/images/clients/shared.webp"));
+  for (const [path, original] of Object.entries(sharedImages)) assert.equal(github.file(path).buf.toString(), original);
+
+  assert.equal((await admin("/save", { cookie, body: { isNew: true, post: draft } })).status, 409);
+  assert.equal((await admin("/save", { cookie, body: { isNew: false, baseSha: "0".repeat(40), post: draft } })).status, 409);
+  github.state.failNextRefUpdate = true;
+  response = await admin("/save", { cookie, body: { isNew: false, baseSha: saved.sha, post: { ...draft, title: "A better guide" } } });
+  assert.equal(response.status, 200);
+  saved = await response.json();
+  assert.equal(saved.sha, github.file("content/blog/new-guide.md").sha);
+  assert.match(github.file("content/blog/new-guide.md").buf.toString(), /title: "A better guide"/);
+
+  response = await admin(`/post?slug=new-guide`, { cookie });
+  assert.equal(response.status, 200);
+  const loaded = await response.json();
+  assert.equal(loaded.post.title, "A better guide");
+  assert.equal(loaded.sha, saved.sha);
+  assert.equal((await admin(`/post?slug=missing`, { cookie })).status, 404);
+
+  const firstCommit = saved.commit;
+  assert.deepEqual(await (await admin(`/deployed?commit=${firstCommit}&live=${github.head()}`, { cookie })).json(), { live: true });
+  assert.equal((await admin(`/deployed?commit=nope&live=${github.head()}`, { cookie })).status, 400);
+
+  assert.equal((await admin("/delete", { cookie, body: { slug: "new-guide", baseSha: "1".repeat(40) } })).status, 409);
+  response = await admin("/delete", { cookie, body: { slug: "new-guide", baseSha: saved.sha } });
+  assert.equal(response.status, 200);
+  assert.equal(github.file("content/blog/new-guide.md"), null);
+  assert.deepEqual(await (await admin(`/deployed?commit=${github.head()}&live=${firstCommit}`, { cookie })).json(), { live: false });
+
+  response = await admin("/logout", { cookie, body: {} });
+  assert.match(response.headers.get("set-cookie"), /^jis_admin=; .*Max-Age=0$/);
+
+  // ---- Site settings (administrators) ----
+  response = await admin("/login", { body: { username: "owner", password: PASSWORD }, headers: { "X-Forwarded-For": "192.0.2.60" } });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).user, { name: "owner", role: "admin" });
+  const ownerCookie = cookieOf(response);
+  await rejectSharedUploads(ownerCookie);
+  response = await admin("/settings", { cookie: ownerCookie });
+  assert.equal(response.status, 200);
+  const current = await response.json();
+  assert.equal(current.sha, gitSha(SETTINGS));
+  assert.deepEqual(current.settings, JSON.parse(SETTINGS));
+  assert.equal(current.problem, undefined);
+
+  const put = (settings, extra = {}) => admin("/settings", { cookie: ownerCookie, body: { settings, baseSha: current.sha, ...extra } });
+  // Values that end up in scripts, iframes, links or image tags are checked strictly.
+  for (const [mutate, section] of [
+    [(s) => (s.seo.gtmId = "GTM-1');alert(1);//"), "seo"],
+    [(s) => (s.contact.mapEmbed = "https://evil.example/maps?output=embed"), "contact"],
+    [(s) => (s.clients.items[0].logo = "https://evil.example/logo.png"), "clients"],
+    [(s) => (s.gallery.items[0].src = "/images/../../etc/passwd.png"), "gallery"],
+    [(s) => (s.social.facebook = "javascript:alert(1)"), "social"],
+    [(s) => (s.contact.emails = []), "contact"],
+    [(s) => (s.contact.closes = "08:00"), "contact"],
+    [(s) => (s.highlights.stats = []), "highlights"],
+  ]) {
+    const bad = structuredClone(current.settings);
+    mutate(bad);
+    response = await put(bad);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).problem.section, section);
+  }
+  assert.equal((await admin("/settings", { cookie: ownerCookie, body: { settings: current.settings } })).status, 400);
+  // Saving unchanged settings commits nothing.
+  const headBefore = github.head();
+  response = await put(current.settings);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).unchanged, true);
+  assert.equal(github.head(), headBefore);
+
+  // A change with a new client logo is one commit; uploads the settings do not use are dropped.
+  const changed = structuredClone(current.settings);
+  changed.contact.phone = "+91 98100 00000";
+  changed.clients.items.push({ name: "New Client", logo: "/images/clients/new-client-ab12cd34.webp" });
+  assert.equal((await put(changed, { images: [{ path: "/images/clients/../new-client.webp", data: webp }] })).status, 400);
+  assert.equal((await put(changed, { images: [{ path: "/images/private/new-client-ab12cd34.webp", data: webp }] })).status, 400);
+  response = await put(changed, {
+    images: [
+      { path: "/images/clients/new-client-ab12cd34.webp", data: webp },
+      { path: "/images/gallery/unused-00000000.webp", data: webp },
+    ],
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  const savedSettings = await response.json();
+  const storedSettings = github.file("content/settings.json");
+  assert.equal(savedSettings.sha, storedSettings.sha);
+  assert.equal(savedSettings.commit, github.head());
+  assert.equal(JSON.parse(storedSettings.buf.toString()).contact.phone, "+91 98100 00000");
+  assert.ok(storedSettings.buf.toString().endsWith("}\n"));
+  assert.match(github.message(), /^settings: update Contact & location, Clients \(owner via admin\)$/);
+  assert.ok(github.file("public/images/clients/new-client-ab12cd34.webp"));
+  assert.equal(github.file("public/images/gallery/unused-00000000.webp"), null);
+  // A tab still holding the old version cannot overwrite the newer save.
+  response = await put({ ...changed, business: { ...changed.business, tagline: "From a stale tab" } });
+  assert.equal(response.status, 409);
+
+  // Activity: commits that changed site content, newest first.
+  response = await admin("/activity", { cookie: ownerCookie });
+  assert.equal(response.status, 200);
+  const { activity } = await response.json();
+  assert.match(activity[0].message, /^settings: update Contact & location, Clients/);
+  assert.ok(activity.some((a) => a.message === "blog: delete new-guide (writer via admin)"));
+  assert.ok(activity.every((a) => /^[0-9a-f]{40}$/.test(a.sha) && a.date));
+
+  // ---- Two-step sign-in ----
+  const fromSecure = { "X-Forwarded-For": "192.0.2.70" };
+  response = await admin("/login", { body: { username: "secure", password: PASSWORD }, headers: fromSecure });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).needCode, true);
+  assert.equal(response.headers.get("set-cookie"), null);
+  const valid = new Set([-1, 0, 1].map((d) => totp(SECRET, Math.floor(Date.now() / 30_000) + d)));
+  let wrongCode = 0;
+  while (valid.has(String(wrongCode).padStart(6, "0"))) wrongCode++;
+  response = await admin("/login", { body: { username: "secure", password: PASSWORD, code: String(wrongCode).padStart(6, "0") }, headers: fromSecure });
+  assert.equal(response.status, 401);
+  const code = totp(SECRET);
+  response = await admin("/login", { body: { username: "secure", password: "wrong-password", code }, headers: fromSecure });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).needCode, undefined);
+  response = await admin("/login", { body: { username: "secure", password: PASSWORD, code }, headers: fromSecure });
+  assert.equal(response.status, 200);
+  assert.ok(cookieOf(response).startsWith("jis_admin="));
+  // A code works once.
+  assert.equal((await admin("/login", { body: { username: "secure", password: PASSWORD, code }, headers: fromSecure })).status, 401);
+
+  // Simultaneous checks must consume a time step once, even while their HMACs run concurrently.
+  const concurrentAccount = { name: "concurrent-test", role: "admin", hash: "", totp: base32(SECRET) };
+  const concurrentCode = totp(SECRET);
+  const accepted = await Promise.all(Array.from({ length: 8 }, () => verifyTotp(concurrentAccount, concurrentCode)));
+  assert.equal(accepted.filter(Boolean).length, 1);
+  assert.equal(await verifyTotp(concurrentAccount, concurrentCode), false);
+
+  // ---- Sign-in throttles ----
+  // 10 attempts per IP per 15 minutes, whatever the username.
+  for (let attempt = 1; attempt <= 11; attempt++) {
+    response = await admin("/login", { body: { username: `guess${attempt}`, password: "wrong-password" }, headers: { "X-Forwarded-For": "192.0.2.50" } });
+    assert.equal(response.status, attempt === 11 ? 429 : 401);
+  }
+  // 10 failures for one username, from any number of IPs, pause that account's sign-in.
+  for (let attempt = 1; attempt <= 10; attempt++) {
+    response = await admin("/login", { body: { username: "owner", password: "wrong-password" }, headers: { "X-Forwarded-For": `198.51.100.${attempt}` } });
+    assert.equal(response.status, 401);
+  }
+  response = await admin("/login", { body: { username: "owner", password: PASSWORD }, headers: { "X-Forwarded-For": "198.51.100.99" } });
+  assert.equal(response.status, 429);
+
+  // ---- IP allowlist: a second server that only accepts the office network ----
+  restricted = startApi({ ADMIN_ALLOWED_IPS: "203.0.113.5, 198.51.100.0/24" });
+  const restrictedOrigin = await restricted.ready;
+  const fromIp = (ip) => admin("/me", { base: restrictedOrigin, headers: { "X-Forwarded-For": ip } });
+  assert.equal((await fromIp("192.0.2.1")).status, 403);
+  assert.equal((await fromIp("203.0.113.6")).status, 403);
+  assert.equal((await fromIp("203.0.113.5")).status, 401);
+  assert.equal((await fromIp("198.51.100.200")).status, 401);
+  assert.equal((await admin("/login", { base: restrictedOrigin, body: { username: "owner", password: PASSWORD }, headers: { "X-Forwarded-For": "192.0.2.1" } })).status, 403);
+
+  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, body limits, and the admin dashboard (roles, two-step sign-in, throttles, IP allowlist, posts, settings, activity, GitHub commits, conflicts, images, deploy status). No messages sent.");
 } finally {
   clearTimeout(deadline);
-  child.kill("SIGTERM");
-  if (child.exitCode === null) {
-    await new Promise((done) => {
-      const kill = setTimeout(() => { child.kill("SIGKILL"); done(); }, 2000);
-      child.once("exit", () => { clearTimeout(kill); done(); });
-    });
-  }
+  await github.close();
+  await api.stop();
+  await restricted?.stop();
+  assert.equal(dirname(resolve(enquiryFixture)), resolve(tmpdir()));
+  assert.ok(basename(enquiryFixture).startsWith("jis-api-enquiries-"));
+  await rm(enquiryFixture, { recursive: true, force: true });
 }

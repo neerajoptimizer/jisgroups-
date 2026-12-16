@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, MapPin } from "lucide-react";
-import { EnquiryForm } from "@/components/EnquiryForm";
 import { JsonLd } from "@/components/JsonLd";
 import {
   CityPills,
   ClientMarquee,
   CtaBand,
   Faq,
+  HeroQuoteCard,
   HowItWorks,
   IndustriesGrid,
   PageHero,
@@ -71,11 +71,12 @@ export default async function CityPage({ params }: Props) {
           { name: "Locations", path: "/locations" },
           { name: city.name, path: `/locations/${city.slug}` },
         ]}
+        aside={<HeroQuoteCard title={`Get a quote in ${city.name}`} note="Response in 24 hours" source={`city-${city.slug}`} defaultCity={city.name} />}
       />
 
       <section className="section">
         <div className="container-x grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-6">
             <p className="eyebrow">JIS in {city.name}</p>
             <h2 className="h2 mt-3">Your facility &amp; manpower partner in {city.name}</h2>
             <div className="lead mt-6 space-y-5">
@@ -95,27 +96,20 @@ export default async function CityPage({ params }: Props) {
                 ))}
               </ul>
             </div>
-            <div className="mt-8">
-              <h3 className="font-bold">Services available in {city.name}</h3>
-              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {services.map((s) => (
-                  <li key={s.slug}>
-                    <Link href={`/services/${s.slug}/${city.slug}`} className="group flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm font-medium text-ink-900 hover:bg-brand-50 hover:text-brand-700">
-                      {s.name} in {city.name}
-                      <ArrowRight className="h-4 w-4 text-brand-600 transition group-hover:translate-x-1" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
-          <aside className="lg:col-span-5">
-            <div className="sticky top-28 rounded-3xl border border-ink-100 p-6 shadow-2xl shadow-ink-900/10 sm:p-8">
-              <p className="font-display text-2xl font-bold">Get a quote in {city.name}</p>
-              <p className="mt-1 mb-6 text-sm text-ink-500">Response in 24 hours</p>
-              <EnquiryForm source={`city-${city.slug}`} defaultCity={city.name} compact />
-            </div>
-          </aside>
+          <div className="lg:col-span-6">
+            <h3 className="font-bold">Services available in {city.name}</h3>
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+              {services.map((s) => (
+                <li key={s.slug}>
+                  <Link href={`/services/${s.slug}/${city.slug}`} className="group flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm font-medium text-ink-900 hover:bg-brand-50 hover:text-brand-700">
+                    {s.name} in {city.name}
+                    <ArrowRight className="h-4 w-4 text-brand-600 transition group-hover:translate-x-1" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </section>
 

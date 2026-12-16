@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Clock, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { nav, site } from "@/lib/site";
-import { services } from "@/lib/services";
+import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
+import { ContactLink } from "./ContactLink";
 import { Icon } from "./Icon";
 import { WhatsAppIcon } from "./WhatsApp";
 
@@ -80,12 +81,60 @@ function MegaMenu({ menu, onNavigate }: { menu: MenuKey; onNavigate: () => void 
   );
 }
 
+/** Service pages (/services/<slug> and /services/<slug>/<city>) are landing pages with the quote form at the top. */
+function landingServiceFor(pathname: string) {
+  const slug = /^\/services\/([^/]+)(?:\/[^/]+)?\/?$/.exec(pathname)?.[1];
+  return slug ? services.find((s) => s.slug === slug) : undefined;
+}
+
+/** Compact header for service landing pages: brand, phone and a jump to the page's quote form, without the menus. */
+function LandingHeader({ service, scrolled }: { service: Service; scrolled: boolean }) {
+  return (
+    <header
+      className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow ${
+        scrolled ? "border-ink-100 shadow-lg shadow-ink-900/5" : "border-transparent"
+      }`}
+    >
+      <div className="container-x flex h-16 items-center justify-between gap-3 sm:h-18">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3" aria-label={`${site.name} — Home`}>
+          <Image src="/images/logo.png" alt={`${site.name} logo`} width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate font-display text-[15px] font-extrabold tracking-tight text-ink-900 sm:text-base">{site.name}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-ink-500 sm:text-[13px]">
+              {/* Long names are cut off on screens narrower than 412px, so those get the short name. */}
+              <span className="min-[412px]:hidden">{service.name.length > 24 ? service.shortName : service.name}</span>
+              <span className="max-[412px]:hidden">{service.name}</span>
+            </span>
+          </span>
+        </Link>
+        <div className="flex shrink-0 items-center gap-6">
+          <ContactLink
+            href={site.phoneHref}
+            action="call"
+            service={service.name}
+            placement="landing-header"
+            aria-label={`Call ${site.phone}`}
+            className="hidden font-display text-[15px] font-bold whitespace-nowrap text-ink-900 transition hover:text-brand-600 sm:block"
+          >
+            {site.phone}
+          </ContactLink>
+          <ContactLink href="#quote" action="quote" service={service.name} placement="landing-header" className="btn-primary px-3.5 py-2 text-[13px] sm:px-6 sm:py-3 sm:text-sm">
+            Get a free quote
+          </ContactLink>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export function Header() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [mobileSub, setMobileSub] = useState<MenuKey | null>(null);
   const [scrolled, setScrolled] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const [menuTop, setMenuTop] = useState(0);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -103,7 +152,19 @@ export function Header() {
     document.body.style.overflow = open ? "hidden" : "";
   }, [open]);
 
+  // The menu panel starts right under the header, which sits lower while the top bar is still on screen.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => setMenuTop(Math.round(headerRef.current?.getBoundingClientRect().bottom ?? 0));
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
+
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  const landingService = landingServiceFor(pathname);
+  if (landingService) return <LandingHeader service={landingService} scrolled={scrolled} />;
 
   return (
     <>
@@ -131,15 +192,16 @@ export function Header() {
       </div>
 
       <header
+        ref={headerRef}
         className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow ${
           scrolled ? "border-ink-100 shadow-lg shadow-ink-900/5" : "border-transparent"
         }`}
       >
         <div className="container-x flex h-20 items-center justify-between gap-4">
           <Link href="/" className="flex shrink-0 items-center gap-3" aria-label={`${site.name} — Home`}>
-            <Image src="/images/logo.png" alt="JIS logo" width={56} height={56} priority className="h-14 w-14" />
+            <Image src="/images/logo.png" alt={`${site.name} logo`} width={56} height={56} priority className="h-14 w-14" />
             <span className="leading-tight">
-              <span className="block font-display text-sm leading-tight font-extrabold tracking-tight text-ink-900 sm:whitespace-nowrap sm:text-lg">JIS Group</span>
+              <span className="block font-display text-sm leading-tight font-extrabold tracking-tight text-ink-900 sm:whitespace-nowrap sm:text-lg">{site.name}</span>
               <span className="hidden text-[11px] font-medium tracking-wider text-ink-500 uppercase sm:block">Security · Housekeeping · Facility</span>
             </span>
           </Link>
@@ -196,76 +258,86 @@ export function Header() {
           </div>
         </div>
 
-        {open && (
-          <div id="mobile-menu" className="fixed inset-x-0 top-20 bottom-0 z-40 overflow-y-auto border-t border-ink-100 bg-white xl:hidden">
-            <nav aria-label="Mobile" className="container-x py-4">
-              <ul className="divide-y divide-ink-100">
-                {nav.map((item) => {
-                  const menu = "menu" in item ? (item.menu as MenuKey) : null;
-                  const list =
-                    menu === "services"
-                      ? services.map((s) => ({ href: `/services/${s.slug}`, label: s.name }))
-                      : menu === "industries"
-                        ? industries.map((i) => ({ href: `/industries/${i.slug}`, label: i.name }))
-                        : menu === "locations"
-                          ? [...featuredCities.map((c) => ({ href: `/locations/${c.slug}`, label: c.name })), { href: "/locations", label: "All cities →" }]
-                          : [];
-                  return (
-                    <li key={item.href} className="py-1">
-                      <div className="flex items-center justify-between">
-                        <Link href={item.href} className={`block py-3 text-base font-semibold ${isActive(item.href) ? "text-brand-600" : "text-ink-900"}`}>
-                          {item.label}
-                        </Link>
-                        {menu && (
-                          <button
-                            type="button"
-                            aria-label={`Toggle ${item.label} submenu`}
-                            aria-expanded={mobileSub === menu}
-                            onClick={() => setMobileSub(mobileSub === menu ? null : menu)}
-                            className="p-3"
-                          >
-                            <ChevronDown className={`h-4 w-4 transition ${mobileSub === menu ? "rotate-180" : ""}`} />
-                          </button>
-                        )}
-                      </div>
-                      {menu && mobileSub === menu && (
-                        <ul className="grid grid-cols-1 gap-1 pb-3 pl-3 sm:grid-cols-2">
-                          {list.map((l) => (
-                            <li key={l.href}>
-                              <Link href={l.href} className="block py-1.5 text-sm text-ink-500 hover:text-brand-600">
-                                {l.label}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-                {[
-                  { href: "/blog", label: "Insights" },
-                  { href: "/faq", label: "FAQs" },
-                ].map((l) => (
-                  <li key={l.href}>
-                    <Link href={l.href} className="block py-3 text-base font-semibold text-ink-900">
-                      {l.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-6 grid gap-3">
-                <Link href="/get-a-quote" className="btn-primary w-full">Get a Free Quote</Link>
-                <a href={site.phoneHref} className="btn-dark w-full">
-                  <Phone className="h-4 w-4" /> Call {site.phone}
-                </a>
-                <a href={site.whatsappHref} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#25D366] text-white">
-                  <WhatsAppIcon className="h-4 w-4" /> Chat on WhatsApp
-                </a>
-              </div>
-            </nav>
-          </div>
-        )}
       </header>
+
+      {/* Outside the header, whose backdrop blur would otherwise shrink this fixed panel to the header's size. */}
+      {open && (
+        <div
+          id="mobile-menu"
+          style={{ top: menuTop }}
+          className="fixed inset-x-0 bottom-0 z-45 overflow-y-auto overscroll-contain border-t border-ink-100 bg-white xl:hidden"
+          onClick={(e) => {
+            // Close on any link, including one to the page that is already open.
+            if ((e.target as Element).closest("a")) setOpen(false);
+          }}
+        >
+          <nav aria-label="Mobile" className="container-x py-4">
+            <ul className="divide-y divide-ink-100">
+              {nav.map((item) => {
+                const menu = "menu" in item ? (item.menu as MenuKey) : null;
+                const list =
+                  menu === "services"
+                    ? services.map((s) => ({ href: `/services/${s.slug}`, label: s.name }))
+                    : menu === "industries"
+                      ? industries.map((i) => ({ href: `/industries/${i.slug}`, label: i.name }))
+                      : menu === "locations"
+                        ? [...featuredCities.map((c) => ({ href: `/locations/${c.slug}`, label: c.name })), { href: "/locations", label: "All cities →" }]
+                        : [];
+                return (
+                  <li key={item.href} className="py-1">
+                    <div className="flex items-center justify-between">
+                      <Link href={item.href} className={`block py-3 text-base font-semibold ${isActive(item.href) ? "text-brand-600" : "text-ink-900"}`}>
+                        {item.label}
+                      </Link>
+                      {menu && (
+                        <button
+                          type="button"
+                          aria-label={`Toggle ${item.label} submenu`}
+                          aria-expanded={mobileSub === menu}
+                          onClick={() => setMobileSub(mobileSub === menu ? null : menu)}
+                          className="p-3"
+                        >
+                          <ChevronDown className={`h-4 w-4 transition ${mobileSub === menu ? "rotate-180" : ""}`} />
+                        </button>
+                      )}
+                    </div>
+                    {menu && mobileSub === menu && (
+                      <ul className="grid grid-cols-1 gap-1 pb-3 pl-3 sm:grid-cols-2">
+                        {list.map((l) => (
+                          <li key={l.href}>
+                            <Link href={l.href} className="block py-1.5 text-sm text-ink-500 hover:text-brand-600">
+                              {l.label}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
+              {[
+                { href: "/blog", label: "Insights" },
+                { href: "/faq", label: "FAQs" },
+              ].map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="block py-3 text-base font-semibold text-ink-900">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 grid gap-3">
+              <Link href="/get-a-quote" className="btn-primary w-full">Get a Free Quote</Link>
+              <a href={site.phoneHref} className="btn-dark w-full">
+                <Phone className="h-4 w-4" /> Call {site.phone}
+              </a>
+              <a href={site.whatsappHref} target="_blank" rel="noopener noreferrer" className="btn w-full bg-[#25D366] text-white">
+                <WhatsAppIcon className="h-4 w-4" /> Chat on WhatsApp
+              </a>
+            </div>
+          </nav>
+        </div>
+      )}
     </>
   );
 }

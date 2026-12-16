@@ -1,0 +1,102 @@
+export const ENQUIRY_STATUSES = ["new", "contacted", "closed"] as const;
+export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
+export type EnquiryNotification = "pending" | "sent" | "failed" | "disabled";
+export type EnquiryReplyStatus = "draft" | "sending" | "sent" | "failed" | "unknown" | "recorded";
+export type EnquiryReply = {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  author: string;
+  channel: "email" | "whatsapp";
+  to: string;
+  subject: string;
+  message: string;
+  status: EnquiryReplyStatus;
+  error?: string;
+  providerMessageId?: string;
+};
+export type ReplyDelivery = { mode: "preview" | "email" | "unconfigured"; from?: string };
+export type EnquiryReplyInput = {
+  id: string;
+  replyId: string;
+  action: "draft" | "send" | "record";
+  channel: EnquiryReply["channel"];
+  subject: string;
+  message: string;
+  updatedAt?: string;
+};
+export type EnquiryReplyResult = { status: "sent" | "failed" | "unknown"; error?: string; providerMessageId?: string };
+export type EnquiryData = {
+  name: string;
+  phone: string;
+  city: string;
+  company?: string;
+  email?: string;
+  staffRequired?: string;
+  service?: string;
+  message?: string;
+  source?: string;
+  page?: string;
+  formType?: string;
+};
+export type Enquiry = {
+  id: string;
+  receivedAt: string;
+  updatedAt: string;
+  status: EnquiryStatus;
+  notes: string;
+  data: EnquiryData;
+  notification: EnquiryNotification;
+  replies: EnquiryReply[];
+};
+export type EnquirySummary = Omit<Enquiry, "replies"> & { replyCount: number; lastReplyAt?: string };
+export type EnquiryQuery = { q?: string; status?: EnquiryStatus; service?: string; from?: string; to?: string; sort?: "newest" | "oldest" | "updated"; page?: number; pageSize?: 25 | 50 | 100 };
+export type EnquiryList = {
+  items: EnquirySummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<EnquiryStatus | "total", number>;
+  services: string[];
+};
+export type EnquiryBulkResult = { updated: EnquirySummary[]; errors: { id: string; status: number; error: string }[] };
+export type EnquiryUpdate = Pick<Enquiry, "id" | "status" | "notes" | "updatedAt">;
+/** `repeatWindowMs`: refuse a new request while the same person has an open one received within this time. */
+export type ReceiveOptions = { repeatWindowMs?: number };
+/** `duplicate`: nothing was saved, because `enquiry`, an open request from the same person, already exists. */
+export type Received = { enquiry: Enquiry; created: boolean; duplicate?: boolean };
+export interface EnquiryStore {
+  receive(data: EnquiryData, submissionId?: string, notification?: "pending" | "disabled", options?: ReceiveOptions): Promise<Received>;
+  list(query?: EnquiryQuery): Promise<EnquiryList>;
+  exportEnquiries(query?: EnquiryQuery & { ids?: string[] }): Promise<EnquirySummary[]>;
+  bulkUpdate(items: Pick<Enquiry, "id" | "updatedAt">[], status: EnquiryStatus): Promise<EnquiryBulkResult>;
+  get(id: string): Promise<Enquiry>;
+  update(input: EnquiryUpdate): Promise<Enquiry>;
+  setNotification(id: string, notification: EnquiryNotification): Promise<Enquiry>;
+  prepareReply(input: EnquiryReplyInput & { author: string }): Promise<{ enquiry: Enquiry; reply: EnquiryReply; send: boolean }>;
+  finishReply(id: string, replyId: string, result: EnquiryReplyResult): Promise<Enquiry>;
+}
+
+export const ENQUIRY_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Canonical recipient shared by the inbox and server; never accept a recipient from a reply request. */
+export function enquiryReplyRecipient(data: EnquiryData, channel: EnquiryReply["channel"]): string | null {
+  if (channel === "email") {
+    const email = data.email || "";
+    return email.length <= 254 && /^[^\s@<>,;:"\\\x00-\x1f\x7f]+@[^\s@<>,;:"\\\x00-\x1f\x7f]+\.[^\s@<>,;:"\\\x00-\x1f\x7f]+$/.test(email) ? email : null;
+  }
+  const phone = data.phone.trim();
+  if (!/^\+?[0-9\s()-]+$/.test(phone)) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (/^[6-9]\d{9}$/.test(digits)) return `91${digits}`;
+  if (/^91[6-9]\d{9}$/.test(digits)) return digits;
+  return phone.startsWith("+") && /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+}
+
+/** Safe messages only: never include submitted details, filesystem paths or provider errors. */
+export class EnquiryStoreError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "EnquiryStoreError";
+  }
+}

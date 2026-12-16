@@ -7,6 +7,7 @@ tested releases to the existing VPS at `https://jisgroup.in`.
   tests, and deployment/rollback tests. No production secrets or deployment.
 - Pushes to `main`: the same checks, then upload and deploy the tested artifact.
 - Manual **Run workflow**: select `main`. Other branches cannot deploy.
+- Blog posts and site settings saved in `/admin` arrive as commits on `main` and deploy the same way.
 - Runs for `main` are serialized without cancelling an active deployment. A run
   whose commit is no longer the current `main` commit stops before deployment.
 
@@ -23,10 +24,11 @@ or use secrets on the `production` environment:
 | `VPS_SSH_KEY` | Complete private key for a dedicated GitHub Actions SSH key, without a passphrase |
 | `VPS_KNOWN_HOSTS` | Verified OpenSSH known-hosts entry for the IP above |
 
-Optional repository variables: `VPS_PORT` (defaults to `22`),
-`NEXT_PUBLIC_GTM_ID` (defaults to the existing site ID), and
-`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`. The build origin is fixed to
-`https://jisgroup.in`.
+Optional repository variables: `VPS_PORT` (defaults to `22`) and
+`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` (used only when the dashboard's Google verification field is
+empty). Google Tag Manager now comes from `/admin` → SEO (`content/settings.json`); the workflow's
+legacy `NEXT_PUBLIC_GTM_ID` environment value is no longer read by the site. The build origin is fixed
+to `https://jisgroup.in`.
 
 Create a separate SSH key in WSL for this workflow and authorize only its public
 key on the VPS. For example, when these filenames do not already exist:
@@ -81,9 +83,20 @@ checks the public deployment marker and captcha; external connectivity failures
 there report a failed run without undoing a healthy local deployment.
 
 The script leaves `/etc/jis-group.env`, Nginx configuration, systemd configuration,
-and TLS certificates untouched. Keep mail and captcha secrets in the existing
+and TLS certificates untouched. Keep mail, captcha and admin secrets in the existing
 server environment file; they do not belong in a build artifact or GitHub build
 variables. Changing Nginx or the service unit remains a separate server operation.
+
+Configure the dashboard separately with `ADMIN_USERS`, `ADMIN_SESSION_SECRET`,
+`ADMIN_GITHUB_TOKEN`, `ADMIN_GITHUB_REPO`, optional `ADMIN_GITHUB_BRANCH` and `ADMIN_ALLOWED_IPS`.
+See [admin setup and legacy account migration](README.md#admin-dashboard). The account generator is
+`npm run admin:user -- <username> --role admin|editor [--2fa]`; this is a local operator command,
+not a CI step. Runtime accounts can be editors (posts only) or admins (posts, settings and activity).
+
+Dashboard saves use the runtime GitHub token to commit `content/blog/*.md` or `content/settings.json`
+and associated images. The public site remains static: visitors see changes after this workflow's
+build and deployment succeeds, and the dashboard checks `/deployment.json` to report when they are live.
+Keep `ADMIN_GITHUB_BRANCH=main` for this workflow; another branch will not deploy automatically.
 
 The VPS needs Node 22+, Python 3, Bash, curl, tar, coreutils, flock, systemd, the
 existing site directories, and a healthy current release. These are already

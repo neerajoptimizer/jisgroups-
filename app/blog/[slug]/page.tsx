@@ -5,16 +5,17 @@ import { ArrowRight } from "lucide-react";
 import { EnquiryForm } from "@/components/EnquiryForm";
 import { JsonLd } from "@/components/JsonLd";
 import { CtaBand, PageHero } from "@/components/sections";
-import { getPost, posts } from "@/lib/blog";
+import { getPost, getPosts } from "@/lib/blog";
+import { renderMarkdown } from "@/lib/markdown";
 import { getService } from "@/lib/services";
 import { articleSchema, buildMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
-export const dynamicParams = false;
-
+// Production exports the published files below. In development, allow a newly
+// saved slug to render before Next's cached static-params list has refreshed.
 export function generateStaticParams() {
-  return posts.map((p) => ({ slug: p.slug }));
+  return getPosts().map((p) => ({ slug: p.slug }));
 }
 
 export async function generateMetadata({ params }: Props) {
@@ -35,11 +36,11 @@ export default async function PostPage({ params }: Props) {
 
   return (
     <>
-      <JsonLd data={articleSchema({ title: post.title, description: post.description, path, image: post.image, date: post.date })} />
+      <JsonLd data={articleSchema({ title: post.title, description: post.description, path, image: post.image, date: post.date, author: post.author })} />
       <PageHero
         eyebrow={post.tags.join(" · ")}
         title={post.title}
-        subtitle={`${fmt(post.date)} · ${post.readMins} min read`}
+        subtitle={`${post.author ? `By ${post.author} · ` : ""}${fmt(post.date)} · ${post.readMins} min read`}
         crumbs={[
           { name: "Blog", path: "/blog" },
           { name: post.title, path },
@@ -55,28 +56,14 @@ export default async function PostPage({ params }: Props) {
             <div className="relative my-8 aspect-[16/9] overflow-hidden rounded-3xl">
               <Image src={post.image} alt="" fill sizes="(min-width:1024px) 66vw, 100vw" className="object-cover" />
             </div>
-            {post.sections.map((s) => (
-              <section key={s.heading}>
-                <h2>{s.heading}</h2>
-                {s.body.map((b) => (
-                  <p key={b.slice(0, 40)}>{b}</p>
-                ))}
-                {s.list && (
-                  <ul>
-                    {s.list.map((l) => (
-                      <li key={l}>{l}</li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
+            <div dangerouslySetInnerHTML={{ __html: renderMarkdown(post.body) }} />
           </article>
           <aside className="space-y-6 lg:col-span-4">
             <div className="sticky top-28 space-y-6">
               <div className="rounded-3xl border border-ink-100 p-6 shadow-xl shadow-ink-900/5">
                 <p className="font-display text-xl font-bold">Get a free proposal</p>
                 <p className="mt-1 mb-5 text-sm text-ink-500">Response within 24 hours</p>
-                <EnquiryForm source={`blog-${post.slug}`} compact />
+                <EnquiryForm source={`blog-${post.slug}`} />
               </div>
               <div className="rounded-3xl bg-ink-50 p-6">
                 <p className="font-bold">Related services</p>
@@ -98,8 +85,9 @@ export default async function PostPage({ params }: Props) {
         <div className="container-x">
           <h2 className="text-xl font-bold">More articles</h2>
           <ul className="mt-5 grid gap-4 md:grid-cols-3">
-            {posts
+            {getPosts()
               .filter((p) => p.slug !== post.slug)
+              .slice(0, 3)
               .map((p) => (
                 <li key={p.slug}>
                   <Link href={`/blog/${p.slug}`} className="card block h-full font-semibold text-ink-900 hover:text-brand-600">

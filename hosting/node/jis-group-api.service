@@ -10,7 +10,10 @@ Group=jisgroup
 WorkingDirectory=/var/www/jis-group/current
 Environment=NODE_ENV=production
 Environment=PORT=3410
+Environment=ENQUIRY_DATA_DIR=/var/lib/jis-group/enquiries
 EnvironmentFile=/etc/jis-group.env
+StateDirectory=jis-group
+StateDirectoryMode=0700
 ExecStart=/usr/bin/node /var/www/jis-group/current/build/node/hosting/node/server.js
 Restart=on-failure
 RestartSec=3

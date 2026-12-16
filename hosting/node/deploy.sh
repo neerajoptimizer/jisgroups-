@@ -48,6 +48,27 @@ api_ready() {
         python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") is True else 1)'
 }
 
+# A reachable admin handler may be signed out, not configured yet, or IP-restricted.
+# Require its known JSON response so an HTML 404 from a stale Nginx route cannot pass.
+admin_ready() {
+    "$CURL" --noproxy '*' --silent --show-error --connect-timeout 2 --max-time 5 \
+        --resolve jisgroup.in:443:127.0.0.1 --write-out '\n%{http_code}' https://jisgroup.in/api/admin/me |
+        python3 -c '
+import json, sys
+body, _, status = sys.stdin.read().rpartition("\n")
+expected = {
+    "401": "Your session has ended. Please sign in again.",
+    "503": "The admin dashboard is not set up on this server (ADMIN_USERS, ADMIN_SESSION_SECRET).",
+    "403": "The admin dashboard cannot be used from this network.",
+}
+try:
+    data = json.loads(body)
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if status in expected and isinstance(data, dict) and data.get("error") == expected[status] else 1)
+'
+}
+
 finish() {
     result=$?
     trap - EXIT
@@ -156,7 +177,8 @@ for attempt in $(seq 1 20); do
             --resolve jisgroup.in:443:127.0.0.1 --output /dev/null https://jisgroup.in/ &&
         "$CURL" --noproxy '*' --fail --silent --show-error --connect-timeout 2 --max-time 5 \
             --resolve jisgroup.in:443:127.0.0.1 https://jisgroup.in/api/captcha |
-            python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("provider") in {"math", "recaptcha"} else 1)'; then
+            python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("provider") in {"math", "recaptcha"} else 1)' &&
+        admin_ready; then
         ready=1
         break
     fi

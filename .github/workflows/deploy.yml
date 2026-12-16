@@ -165,4 +165,20 @@ jobs:
             jq --exit-status --arg sha "$EXPECTED_SHA" '.sha == $sha'
           curl --fail --silent --show-error --max-time 20 https://jisgroup.in/api/captcha |
             jq --exit-status '.provider == "math" or .provider == "recaptcha"'
+          # No credentials are needed: verify the handler is reachable, including optional setup/IP restrictions.
+          curl --silent --show-error --max-time 20 --write-out '\n%{http_code}' https://jisgroup.in/api/admin/me |
+            python3 -c '
+          import json, sys
+          body, _, status = sys.stdin.read().rpartition("\n")
+          expected = {
+              "401": "Your session has ended. Please sign in again.",
+              "503": "The admin dashboard is not set up on this server (ADMIN_USERS, ADMIN_SESSION_SECRET).",
+              "403": "The admin dashboard cannot be used from this network.",
+          }
+          try:
+              data = json.loads(body)
+          except ValueError:
+              sys.exit(1)
+          sys.exit(0 if status in expected and isinstance(data, dict) and data.get("error") == expected[status] else 1)
+          '
           printf 'Deployed `%s` to https://jisgroup.in\n' "$EXPECTED_SHA" >> "$GITHUB_STEP_SUMMARY"

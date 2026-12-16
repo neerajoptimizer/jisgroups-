@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Building2, Clock, Mail, MapPin, Phone } from "lucide-react";
-import { site } from "@/lib/site";
+import { site, socialProfiles } from "@/lib/site";
 import { services } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
@@ -118,6 +118,17 @@ export function Footer() {
               <span>{site.hours}</span>
             </li>
           </ul>
+          {socialProfiles.length > 0 && (
+            <ul className="mt-6 flex flex-wrap gap-2" aria-label="Follow us">
+              {socialProfiles.map((p) => (
+                <li key={p.key}>
+                  <a href={p.url} target="_blank" rel="noopener noreferrer me" className="inline-block rounded-full border border-white/15 px-3 py-1.5 text-xs font-semibold text-white transition hover:border-white/40 hover:bg-white/10">
+                    {p.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="lg:col-span-2">

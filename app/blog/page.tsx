@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CtaBand, PageHero } from "@/components/sections";
-import { posts } from "@/lib/blog";
+import { getPosts } from "@/lib/blog";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata = buildMetadata({
@@ -13,6 +13,7 @@ export const metadata = buildMetadata({
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
 export default function BlogPage() {
+  const posts = getPosts();
   return (
     <>
       <PageHero eyebrow="Insights" title="Guides for Admin & Facility Managers" subtitle="Practical, India-specific advice on security, housekeeping, facility management and outsourcing." crumbs={[{ name: "Blog", path: "/blog" }]}>

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { site } from "./site";
+import { e164, pageSeo, seoSettings, site, socialProfiles } from "./site";
 
 export const absoluteUrl = (path = "/") => `${site.url}${path === "/" ? "" : path}`;
 
 export function buildMetadata({
-  title,
-  description,
+  title: defaultTitle,
+  description: defaultDescription,
   path,
-  image = "/images/banners/staffing-proposal.jpg",
+  image = seoSettings.shareImage,
   keywords,
   type = "website",
 }: {
@@ -19,6 +19,9 @@ export function buildMetadata({
   type?: "website" | "article";
 }): Metadata {
   const url = absoluteUrl(path);
+  // Admins can replace any page's title and description from the dashboard (Settings → Page titles).
+  const title = pageSeo[path]?.title || defaultTitle;
+  const description = pageSeo[path]?.description || defaultDescription;
   return {
     title,
     description,
@@ -38,6 +41,7 @@ export function buildMetadata({
 }
 
 const orgId = `${site.url}/#organization`;
+const DAY_NAMES: Record<string, string> = { Mo: "Monday", Tu: "Tuesday", We: "Wednesday", Th: "Thursday", Fr: "Friday", Sa: "Saturday", Su: "Sunday" };
 
 export const organizationSchema = () => ({
   "@context": "https://schema.org",
@@ -45,12 +49,12 @@ export const organizationSchema = () => ({
   "@id": orgId,
   name: site.name,
   legalName: site.legalName,
-  alternateName: [site.legalName, "JIS Business Solutions", "JIS"],
+  alternateName: site.alternateNames.length ? site.alternateNames : undefined,
   url: site.url,
   logo: absoluteUrl("/images/logo.png"),
-  image: absoluteUrl("/images/banners/staffing-proposal.jpg"),
+  image: absoluteUrl(seoSettings.shareImage),
   description: site.description,
-  telephone: "+91-7210106050",
+  telephone: e164(site.phone),
   email: site.emails[0],
   priceRange: "₹₹",
   address: {
@@ -66,23 +70,23 @@ export const organizationSchema = () => ({
   openingHoursSpecification: [
     {
       "@type": "OpeningHoursSpecification",
-      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-      opens: "09:30",
-      closes: "18:30",
+      dayOfWeek: site.openingHours.days.map((d) => DAY_NAMES[d]),
+      opens: site.openingHours.opens,
+      closes: site.openingHours.closes,
     },
   ],
   contactPoint: [
     {
       "@type": "ContactPoint",
-      telephone: "+91-7210106050",
+      telephone: e164(site.phone),
       contactType: "sales",
       areaServed: "IN",
       availableLanguage: ["English", "Hindi"],
-      url: "https://wa.me/917210106050",
+      url: `https://wa.me/${site.whatsappNumber}`,
     },
     {
       "@type": "ContactPoint",
-      telephone: "+91-120-4216290",
+      telephone: e164(site.officePhone),
       contactType: "customer support",
       name: "Head Office — Operations",
       areaServed: "IN",
@@ -90,6 +94,7 @@ export const organizationSchema = () => ({
     },
   ],
   hasMap: site.mapLink,
+  sameAs: socialProfiles.length ? socialProfiles.map((p) => p.url) : undefined,
 });
 
 export const websiteSchema = () => ({
@@ -156,12 +161,14 @@ export const articleSchema = ({
   path,
   image,
   date,
+  author,
 }: {
   title: string;
   description: string;
   path: string;
   image: string;
   date: string;
+  author?: string;
 }) => ({
   "@context": "https://schema.org",
   "@type": "BlogPosting",
@@ -171,6 +178,6 @@ export const articleSchema = ({
   datePublished: date,
   dateModified: date,
   mainEntityOfPage: absoluteUrl(path),
-  author: { "@type": "Organization", name: site.name, url: site.url },
+  author: author && author !== site.name ? { "@type": "Person", name: author } : { "@type": "Organization", name: site.name, url: site.url },
   publisher: { "@id": orgId },
 });

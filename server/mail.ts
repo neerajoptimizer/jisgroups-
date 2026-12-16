@@ -1,10 +1,11 @@
 import { site } from "../lib/site";
 import type { Env } from "./env";
+import { ENQUIRY_ID_RE } from "../lib/enquiries";
 
 /**
  * Enquiry emails over HTTP APIs (Cloudflare Workers cannot use SMTP libraries).
  * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY) → FormSubmit (no account needed;
- * one-time "Activate Form" click in the inbox, and it auto-replies to the customer itself).
+ * one-time "Activate Form" click in the inbox).
  */
 export type Data = Partial<Record<string, string>>;
 
@@ -14,17 +15,19 @@ export const ownerInbox = (env: Env) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const LABELS: Record<string, string> = {
-  company: "Company",
-  name: "Contact person",
-  designation: "Designation",
-  email: "Email",
+  company: "Company name",
+  name: "Name",
   phone: "Phone",
+  email: "Work email",
   city: "City / Location",
+  staffRequired: "Staff required",
   service: "Service",
-  quantity: "Manpower quantity",
   message: "Message",
+  source: "Form source",
   page: "Submitted from",
 };
+
+const subjectOf = (d: Data) => `New enquiry${d.service ? `: ${d.service}` : ""} — ${d.name} (${d.city})`;
 
 function layout(title: string, body: string) {
   return `<!doctype html><html><body style="margin:0;background:#f6f6f7;font-family:Arial,Helvetica,sans-serif;color:#33333a">
@@ -59,7 +62,7 @@ const rowsOf = (d: Data) => Object.entries(LABELS).filter(([k]) => d[k]).map(([k
 
 
 function ownerEmail(d: Data) {
-  const subject = `New enquiry: ${d.service} × ${d.quantity} — ${d.company} (${d.city})`;
+  const subject = subjectOf(d);
   const heading = "New business enquiry";
   const html = layout(
     heading,
@@ -67,29 +70,9 @@ function ownerEmail(d: Data) {
 ${table(rowsOf(d))}
 <p style="margin:20px 0 0">
 <a href="tel:${esc((d.phone || "").replace(/[^0-9+]/g, ""))}" style="display:inline-block;background:#d91414;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Call ${esc(d.name || "")}</a>
-${d.email ? `&nbsp;<a href="mailto:${esc(d.email)}" style="display:inline-block;background:#16161a;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Reply by email</a>` : ""}
 </p>`,
   );
   return { subject, html, text: `${heading}\n\n${rowsOf(d).map(([k, v]) => `${k}: ${v}`).join("\n")}` };
-}
-
-function customerEmail(d: Data) {
-  const first = (d.name || "").split(" ")[0] || "there";
-  const intro = `Thank you for contacting ${esc(site.name)}. We have received your requirement and our business team will contact you <strong>within 24 hours</strong> with a tailored proposal.`;
-  const summary = ([["Service", d.service], ["Manpower quantity", d.quantity], ["City / Location", d.city], ["Company", d.company]] as [string, string | undefined][]).filter(
-    (r): r is [string, string] => !!r[1],
-  );
-  const html = layout(
-    "We've received your enquiry",
-    `<p style="margin:0 0 14px;font-size:15px;line-height:1.6">Dear ${esc(first)},</p>
-<p style="margin:0 0 18px;font-size:15px;line-height:1.6">${intro}</p>
-<p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#6b6b74;text-transform:uppercase;letter-spacing:1px">Your request</p>
-${table(summary)}
-<p style="margin:20px 0 0;font-size:15px;line-height:1.6">Need to speak to us sooner? Call <a href="${site.phoneHref}" style="color:#d91414;font-weight:bold">${site.phone}</a> (call or <a href="${site.whatsappHref}" style="color:#d91414;font-weight:bold">WhatsApp</a>) or simply reply to this email.</p>
-<p style="margin:18px 0 0;font-size:15px;line-height:1.6">Warm regards,<br><strong>Team ${esc(site.name)}</strong></p>`,
-  );
-  const text = `Dear ${first},\n\n${intro.replace(/<[^>]+>/g, "")}\n\n${summary.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nCall or WhatsApp ${site.phone}, or reply to this email.\n\nTeam ${site.name}`;
-  return { subject: `Thank you for your enquiry — ${site.name}`, html, text };
 }
 
 type Mail = { to: string; subject: string; html: string; text: string; replyTo?: string };
@@ -130,15 +113,11 @@ const apiProvider = (env: Env) => (env.BREVO_API_KEY ? sendBrevo : env.RESEND_AP
 
 async function sendViaFormSubmit(env: Env, d: Data) {
   const payload: Record<string, string> = {
-    _subject: `New enquiry: ${d.service} × ${d.quantity} — ${d.company} (${d.city})`,
+    _subject: subjectOf(d),
     _template: "table",
     _captcha: "false",
   };
   for (const [k, label] of Object.entries(LABELS)) if (d[k]) payload[label] = d[k]!;
-  if (d.email) {
-    payload.email = d.email; // FormSubmit sends _autoresponse to this address and sets Reply-To
-    payload._autoresponse = `Dear ${d.name}, thank you for contacting ${site.name}. We have received your requirement for ${d.service} (${d.quantity}) in ${d.city}. Our business team will contact you within 24 hours with a tailored proposal. Need us sooner? Call or WhatsApp ${site.phone}. — Team ${site.name}, ${site.legalName}, ${site.address.full}`;
-  }
   const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(ownerInbox(env))}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", Origin: site.url, Referer: `${site.url}${d.page || "/"}` },
@@ -148,25 +127,92 @@ async function sendViaFormSubmit(env: Env, d: Data) {
   if (!res.ok || String(j.success) !== "true") throw new Error(`FormSubmit: ${j.message || res.status}`);
 }
 
-/** Deliver an enquiry to the business inbox. Returns false only when no channel is configured. */
+/** Deliver an enquiry to the business inbox. Returns false if delivery is disabled or awaits activation. */
 export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
   const send = apiProvider(env);
   if (send) {
-    await send(env, { to: ownerInbox(env), replyTo: d.email || undefined, ...ownerEmail(d) });
+    await send(env, { to: ownerInbox(env), ...ownerEmail(d) });
     return true;
   }
   if (env.FORMSUBMIT_DISABLED) return false;
-  await sendViaFormSubmit(env, d).catch((err: Error) => {
-    // Before the one-time activation click, don't show customers an error — log it instead.
-    if (/activat/i.test(err.message)) return console.error("[enquiry] FormSubmit not activated yet", d);
+  try {
+    await sendViaFormSubmit(env, d);
+  } catch (err) {
+    if (err instanceof Error && /activat/i.test(err.message)) {
+      console.error("[enquiry] FormSubmit not activated yet.");
+      return false;
+    }
     throw err;
-  });
+  }
   return true;
 }
 
-/** Branded confirmation to the customer (FormSubmit sends its own plain auto-reply instead). */
-export async function confirmToCustomer(env: Env, d: Data) {
-  const send = apiProvider(env);
-  if (!send || !d.email) return;
-  await send(env, { to: d.email, replyTo: ownerInbox(env), ...customerEmail(d) });
+export type ReplyMailResult = {
+  status: "sent" | "failed" | "unknown";
+  error?: string;
+  providerMessageId?: string;
+};
+
+const replyAddress = (value: string) => value.length <= 254 && /^[^\s@<>,;:"\\\x00-\x1f\x7f]+@[^\s@<>,;:"\\\x00-\x1f\x7f]+\.[^\s@<>,;:"\\\x00-\x1f\x7f]+$/.test(value);
+
+/** A reply needs an explicitly configured sender and an email API; FormSubmit is receipt-only. */
+export function getReplyDelivery(env: Env, preview = false): { mode: "preview" | "email" | "unconfigured"; from?: string } {
+  if (preview) return { mode: "preview" };
+  if (!env.EMAIL_FROM?.trim() || /[\r\n\x00]/.test(env.EMAIL_FROM) || !apiProvider(env)) return { mode: "unconfigured" };
+  const sender = parseFrom(env);
+  if (!replyAddress(sender.email) || !replyAddress((env.ADMIN_REPLY_TO || ownerInbox(env)).trim())) return { mode: "unconfigured" };
+  return { mode: "email", from: sender.email };
+}
+
+/** Called only after the admin handler durably reserves a unique reply attempt. Never retries or falls back. */
+export async function sendEnquiryReply(env: Env, input: { to: string; subject: string; message: string; replyId: string }): Promise<ReplyMailResult> {
+  if (getReplyDelivery(env).mode !== "email") return { status: "failed", error: "Email sending is not configured. Save a draft or use your email app." };
+  if (!replyAddress(input.to) || !ENQUIRY_ID_RE.test(input.replyId) || !input.subject.trim() || input.subject.length > 160 || /[\r\n\x00-\x1f\x7f]/.test(input.subject) || !input.message.trim() || input.message.length > 5000)
+    return { status: "failed", error: "The reply contains an invalid address, subject or message." };
+
+  const sender = parseFrom(env);
+  const responseAddress = (env.ADMIN_REPLY_TO || ownerInbox(env)).trim();
+  if (!replyAddress(responseAddress)) return { status: "failed", error: "The business reply-to address is not configured correctly." };
+  const html = layout(input.subject, `<div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc(input.message)}</div>`);
+  const brevo = !!env.BREVO_API_KEY;
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (brevo) headers["api-key"] = env.BREVO_API_KEY!;
+  else {
+    headers.Authorization = `Bearer ${env.RESEND_API_KEY}`;
+    headers["Idempotency-Key"] = input.replyId;
+  }
+  const payload = brevo ? {
+    sender,
+    to: [{ email: input.to }],
+    replyTo: { email: responseAddress },
+    subject: input.subject,
+    htmlContent: html,
+    textContent: input.message,
+    headers: { idempotencyKey: input.replyId },
+  } : {
+    from: `${sender.name} <${sender.email}>`,
+    to: [input.to],
+    reply_to: responseAddress,
+    subject: input.subject,
+    html,
+    text: input.message,
+  };
+  const unconfirmed: ReplyMailResult = { status: "unknown", error: "Delivery could not be confirmed. Check the email provider before creating another send attempt." };
+  try {
+    const response = await fetch(brevo ? "https://api.brevo.com/v3/smtp/email" : "https://api.resend.com/emails", {
+      method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(10_000),
+    });
+    const result: unknown = await response.json().catch(() => null);
+    const data = result && typeof result === "object" ? result as Record<string, unknown> : {};
+    // A duplicate-key error can mean an earlier request was accepted, not that it failed.
+    if (response.status >= 500 || response.status === 408 || response.status === 409 || data.code === "duplicate_parameter") return unconfirmed;
+    if (!response.ok) return { status: "failed", error: response.status === 429
+      ? "The email provider is temporarily limiting requests. Your reply is saved in history."
+      : "The email provider rejected the reply. Check the sender configuration and recipient before creating a new attempt." };
+    const id = brevo ? data.messageId : data.id;
+    if (typeof id !== "string" || !id || id.length > 256 || /[\x00-\x1f\x7f]/.test(id)) return unconfirmed;
+    return { status: "sent", providerMessageId: id };
+  } catch {
+    return unconfirmed;
+  }
 }

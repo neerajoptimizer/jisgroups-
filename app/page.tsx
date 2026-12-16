@@ -2,8 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { EnquiryForm } from "@/components/EnquiryForm";
+import { ContactLink } from "@/components/ContactLink";
 import {
-  BannerStrip,
   ClientMarquee,
   Faq,
   HowItWorks,
@@ -17,7 +17,7 @@ import {
 } from "@/components/sections";
 import { gallery, site } from "@/lib/site";
 import { cities, regions } from "@/lib/locations";
-import { posts } from "@/lib/blog";
+import { getPosts } from "@/lib/blog";
 import { buildMetadata } from "@/lib/seo";
 import { TrustBadges, TrustStrip } from "@/components/TrustBadges";
 
@@ -64,38 +64,40 @@ export default function HomePage() {
               <ShieldCheck className="h-4 w-4 text-brand-500" /> PAN India Facility & Manpower Partner
             </p>
             <h1 className="mt-6 text-4xl leading-[1.1] font-extrabold text-white sm:text-5xl xl:text-6xl">
-              End-to-End <span className="text-brand-500">Manpower &amp; Facility Management</span> Solutions for Businesses.
+              <span className="text-brand-500">Security, Housekeeping &amp;</span> Facility Management for Businesses.
             </h1>
             <p className="mt-6 max-w-xl text-lg text-white/75">
               Verified security guards, housekeeping staff, lift operators and admin support for corporates and institutions
               across India. <strong className="text-white">No placement fee. No compliance burden. Just reliable people.</strong>
             </p>
             <ul className="mt-8 grid max-w-xl grid-cols-2 gap-3">
-              {["Security", "Housekeeping", "Lift Operators", "Admin Support"].map((s) => (
+              {["Proposal in 24 hours", "Verified, trained staff", "Replacement support", "No placement fee"].map((s) => (
                 <li key={s} className="flex items-center gap-2 font-semibold text-white">
                   <CheckCircle2 className="h-5 w-5 text-brand-500" aria-hidden="true" /> {s}
                 </li>
               ))}
             </ul>
             <div className="mt-10 flex flex-wrap gap-3">
-              <Link href="/services" className="btn-primary">
-                Explore Services <ArrowRight className="h-4 w-4" />
-              </Link>
-              <a href={site.phoneHref} className="btn-ghost">
+              <ContactLink href="#quote" action="quote" service="Business services" placement="home-hero" className="btn-primary">
+                Get a free quote <ArrowRight className="h-4 w-4" />
+              </ContactLink>
+              <ContactLink href={site.phoneHref} action="call" service="Business services" placement="home-hero" className="btn-ghost">
                 <Phone className="h-4 w-4" /> Call {site.phone}
-              </a>
+              </ContactLink>
             </div>
             <TrustStrip light className="mt-10 border-t border-white/10 pt-6" />
           </div>
           <div className="lg:col-span-5">
-            <div className="rounded-3xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl backdrop-blur sm:p-8">
+            <div id="quote" tabIndex={-1} className="scroll-mt-28 rounded-3xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl backdrop-blur sm:p-8">
               <p className="font-display text-2xl font-bold text-white">Request a Proposal</p>
               <p className="mt-1 mb-6 text-sm text-white/60">Response in 24 hrs · Free site assessment</p>
-              <EnquiryForm variant="dark" source="home-hero" compact />
+              <EnquiryForm variant="dark" source="home-hero" defaultService="Business services" businessQuote />
             </div>
           </div>
         </div>
       </section>
+
+      <ClientMarquee title="Trusted by companies and institutions" />
 
       <div className="container-x relative z-10 -mt-px space-y-10 pt-10 pb-16">
         <StatsBar />
@@ -103,10 +105,7 @@ export default function HomePage() {
           <p className="mb-4 text-center text-xs font-semibold tracking-[0.18em] text-ink-500 uppercase">Why organisations trust JIS Group</p>
           <TrustBadges />
         </div>
-        <BannerStrip />
       </div>
-
-      <ClientMarquee />
 
       {/* ABOUT INTRO */}
       <section className="section">
@@ -244,14 +243,14 @@ export default function HomePage() {
       </section>
 
       {/* CONTACT + FORM */}
-      <section id="quote" className="grid lg:grid-cols-2">
+      <section id="final-quote" className="grid lg:grid-cols-2">
         <div className="min-h-[420px] bg-ink-100 p-3">
           <MapEmbed className="min-h-[520px]" />
         </div>
         <div className="bg-brand-600 px-4 py-14 sm:px-10 lg:px-16">
           <h2 className="text-3xl font-extrabold text-white sm:text-4xl">Get a Free Quote for Your Business</h2>
           <p className="mt-3 mb-8 text-white/85">Our business team will contact you within 24 hours with a tailored proposal.</p>
-          <EnquiryForm variant="red" source="home-quote" />
+          <EnquiryForm variant="red" source="home-quote" defaultService="Business services" businessQuote />
         </div>
       </section>
 
@@ -267,7 +266,7 @@ export default function HomePage() {
             </Link>
           </div>
           <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {posts.slice(0, 3).map((p) => (
+            {getPosts().slice(0, 3).map((p) => (
               <article key={p.slug} className="group overflow-hidden rounded-2xl border border-ink-100 bg-white transition hover:shadow-xl hover:shadow-ink-900/5">
                 <div className="relative aspect-[16/10] overflow-hidden">
                   <Image src={p.image} alt="" fill sizes="(min-width:768px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" />

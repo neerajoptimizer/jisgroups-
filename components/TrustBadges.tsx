@@ -69,9 +69,6 @@ export function FormTrust({ light = false }: { light?: boolean }) {
         <Lock className="h-3.5 w-3.5" aria-hidden="true" /> SSL-secured & confidential
       </li>
       <li className="flex items-center gap-1">
-        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" /> Protected by reCAPTCHA
-      </li>
-      <li className="flex items-center gap-1">
         <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> No spam, no placement fee
       </li>
     </ul>
