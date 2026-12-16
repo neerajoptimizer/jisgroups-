@@ -41,6 +41,23 @@ if (!preg_match('/^[0-9+\-\s()]{8,16}$/', $d['phone'])) json_out(['error' => 'Pl
 if ($d['email'] !== '' && !preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $d['email'])) json_out(['error' => 'Please enter a valid work email.'], 400);
 if ($d['staffRequired'] !== '' && !in_array($d['staffRequired'], ['1-5', '6-10', '11-25', '26-50', '51+'], true)) json_out(['error' => 'Please select the number of staff required.'], 400);
 
+// One request per person a day: a repeat from the same phone number or email is not sent again.
+// (This host has no enquiry inbox, so the Node server's longer, status-aware check is not available.)
+// Phone numbers compare by digits without the India country code or trunk prefix, as in lib/enquiry-contact.ts.
+$digits = (string)preg_replace('/\D+/', '', $d['phone']);
+if (substr($digits, 0, 2) === '00') $digits = (string)substr($digits, 2);
+if (preg_match('/^91\d{10}$/', $digits)) $digits = (string)substr($digits, 2);
+elseif (preg_match('/^0\d{10}$/', $digits)) $digits = (string)substr($digits, 1);
+$contacts = [];
+if (strlen($digits) >= 8) $contacts[] = 'phone:' . $digits;
+if ($d['email'] !== '') $contacts[] = 'email:' . strtolower($d['email']);
+$sentFile = fn(string $key) => sys_get_temp_dir() . '/jis_lead_' . hash('sha256', $key);
+foreach ($contacts as $key) {
+    if (is_file($sentFile($key)) && (int)@file_get_contents($sentFile($key)) > time() - 86400) {
+        json_out(['error' => 'We have already received your request from these contact details, and our team will get back to you shortly. For anything new or urgent, call ' . $CFG['site']['phone'] . '.', 'duplicate' => true], 409);
+    }
+}
+
 // ---- Emails ----
 $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
 $site = $CFG['site'];
@@ -75,4 +92,5 @@ $subject = 'New enquiry' . ($d['service'] !== '' ? ": {$d['service']}" : '') . "
 $delivered = $send($CFG['enquiry_to'], $subject, $ownerHtml);
 if (!$delivered) json_out(['error' => "We couldn't send your enquiry. Please call {$site['phone']}."], 502);
 
+foreach ($contacts as $key) @file_put_contents($sentFile($key), (string)time());
 json_out(['ok' => true]);

@@ -10,6 +10,7 @@ import {
   Handshake,
   History,
   Images,
+  Inbox,
   LayoutDashboard,
   LogOut,
   MapPin,
@@ -128,6 +129,7 @@ export function AppSidebar({ route, onSignOut }: { route: Route; onSignOut: () =
           <SidebarGroupContent>
             <SidebarMenu>
               {item({ page: "dashboard" }, "Dashboard", LayoutDashboard)}
+              {isAdmin && item({ page: "enquiries" }, "Enquiries", Inbox)}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={route.page === "posts" || route.page === "post"} tooltip="Blog posts">
                   <a

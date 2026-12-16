@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Download, Inbox, Loader2, RefreshCw } from "lucide-react";
+import type { EnquiryList, EnquiryStatus } from "@/lib/enquiries";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { api, ApiError } from "./client";
+import { hashOf, useAdmin } from "./context";
+import { PageHeader } from "./fields";
+import { Spinner } from "./AdminApp";
+import { EnquiryFilters, emptyEnquiryFilters, enquirySelectClass, type EnquiryFilterValues } from "./EnquiryFilters";
+import { EnquiryStatusBadge, enquiryStatusLabels, enquiryDateTime } from "./enquiry-display";
+
+type Sort = "newest" | "oldest" | "updated";
+type BulkError = { id: string; status: number; error: string };
+
+export function EnquiriesList() {
+  const { navigate, sessionExpired } = useAdmin();
+  const [data, setData] = useState<EnquiryList | null>(null);
+  const [draftFilters, setDraftFilters] = useState<EnquiryFilterValues>(emptyEnquiryFilters);
+  const [filters, setFilters] = useState<EnquiryFilterValues>(emptyEnquiryFilters);
+  const [status, setStatus] = useState<EnquiryStatus | "all">("all");
+  const [sort, setSort] = useState<Sort>("newest");
+  const [pageSize, setPageSize] = useState(50);
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(true);
+  const [operation, setOperation] = useState<"export" | "bulk" | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selection, setSelection] = useState<Record<string, string>>({});
+  const [bulkStatus, setBulkStatus] = useState<EnquiryStatus>("contacted");
+  const [bulkErrors, setBulkErrors] = useState<BulkError[]>([]);
+
+  const params = new URLSearchParams({ sort });
+  if (filters.q) params.set("q", filters.q);
+  if (filters.service) params.set("service", filters.service);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (status !== "all") params.set("status", status);
+  const filterQuery = params.toString();
+  const selectedIds = Object.keys(selection);
+  const hasFilters = Object.values(filters).some(Boolean) || status !== "all";
+  const pendingFilters = JSON.stringify(draftFilters) !== JSON.stringify(filters);
+
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setError("");
+    api<EnquiryList>(`/enquiries?${filterQuery}&page=${page}&pageSize=${pageSize}`)
+      .then((result) => {
+        if (!active) return;
+        setData(result);
+        const lastPage = Math.max(1, Math.ceil(result.total / result.pageSize));
+        if (page > lastPage) setPage(lastPage);
+      })
+      .catch((e: ApiError) => {
+        if (!active) return;
+        if (e.status === 401) sessionExpired();
+        setError(e.message);
+      })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [filterQuery, page, pageSize, refresh, sessionExpired]);
+
+  function changeFilters(next: EnquiryFilterValues, nextStatus = status) {
+    if (operation) return;
+    setFilters({ ...next, q: next.q.trim() }); setStatus(nextStatus); setPage(1); setSelection({}); setBulkErrors([]); setNotice("");
+  }
+  function selectOne(id: string, version: string, checked: boolean) {
+    if (checked && !selection[id] && selectedIds.length >= 100) { setError("Select up to 100 enquiries at a time."); return; }
+    setSelection((previous) => { const next = { ...previous }; if (checked) next[id] = version; else delete next[id]; return next; });
+  }
+  const allPageSelected = !!data?.items.length && data.items.every((item) => selection[item.id]);
+  const somePageSelected = data?.items.some((item) => selection[item.id]);
+  function selectPage(checked: boolean) {
+    if (!data) return;
+    const next = { ...selection };
+    for (const item of data.items) { if (checked) next[item.id] = item.updatedAt; else delete next[item.id]; }
+    if (Object.keys(next).length > 100) { setError("Select up to 100 enquiries at a time. Clear the selection before selecting this page."); return; }
+    setSelection(next);
+  }
+
+  async function exportCsv(scope: "all" | "filtered" | "selected") {
+    if (operation || busy || (scope === "selected" && !selectedIds.length)) return;
+    setOperation("export"); setError(""); setNotice("");
+    try {
+      const query = scope === "all" ? "" : scope === "selected" ? new URLSearchParams({ ids: selectedIds.join(",") }).toString() : filterQuery;
+      const response = await fetch(`/api/admin/enquiries/export.csv?${query}`, { credentials: "same-origin", cache: "no-store" });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({})) as { error?: string };
+        throw new ApiError(response.status, result.error || "Could not export enquiries. Please try again.");
+      }
+      if (!response.headers.get("content-type")?.includes("text/csv")) throw new Error("The server did not return a CSV export. Please try again.");
+      const href = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = href; link.download = `jis-enquiries-${scope}-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 1000);
+      setNotice(scope === "filtered" ? "CSV downloaded for all enquiries matching the applied filters." : scope === "selected" ? `CSV downloaded for ${selectedIds.length} selected enquiries.` : "CSV downloaded for all enquiries.");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) sessionExpired();
+      setError(e instanceof Error ? e.message : "Could not download the CSV.");
+    } finally { setOperation(null); }
+  }
+
+  async function updateSelected() {
+    if (operation || busy || !selectedIds.length) return;
+    setOperation("bulk"); setError(""); setNotice(""); setBulkErrors([]);
+    try {
+      const result = await api<{ updated: EnquiryList["items"]; errors: BulkError[] }>("/enquiries/bulk", {
+        items: selectedIds.map((id) => ({ id, updatedAt: selection[id] })), status: bulkStatus,
+      });
+      setSelection({}); setBulkErrors(result.errors);
+      setNotice(`${result.updated.length} ${result.updated.length === 1 ? "enquiry" : "enquiries"} updated to ${enquiryStatusLabels[bulkStatus].toLowerCase()}.${result.errors.length ? ` ${result.errors.length} could not be updated; review the errors below and select them again from the refreshed list.` : ""}`);
+      setRefresh((n) => n + 1);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) sessionExpired();
+      setError(e instanceof Error ? e.message : "Could not update the selected enquiries.");
+    } finally { setOperation(null); }
+  }
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const serviceOptions = [...new Set([...(data?.services || []), ...(draftFilters.service ? [draftFilters.service] : [])])].sort();
+
+  return <>
+    <PageHeader title="Enquiries" description="Manage website enquiries, replies and follow-up notes."
+      actions={<><Button variant="outline" size="sm" disabled={busy || !!operation} onClick={() => setRefresh((n) => n + 1)}><RefreshCw className={busy ? "animate-spin" : ""} /> Refresh</Button><Button variant="outline" size="sm" disabled={!data || busy || !!operation} onClick={() => exportCsv("all")}><Download /> Export all CSV</Button></>} />
+    <div className="grid gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Enquiry totals">{(["all", "new", "contacted", "closed"] as const).map((key) => <button key={key} type="button" disabled={!!operation} onClick={() => changeFilters(filters, key)} aria-pressed={status === key} className={`rounded-xl border bg-card p-4 text-left transition-colors hover:bg-muted/50 disabled:opacity-60 ${status === key ? "border-primary ring-1 ring-primary" : ""}`}><span className="block text-sm text-muted-foreground">{key === "all" ? "All enquiries" : enquiryStatusLabels[key]}</span><span className="mt-1 block text-2xl font-semibold tabular-nums">{data ? data.counts[key === "all" ? "total" : key] : "—"}</span></button>)}</div>
+      <EnquiryFilters value={draftFilters} onChange={setDraftFilters} onApply={() => changeFilters(draftFilters)} onClear={() => { setDraftFilters(emptyEnquiryFilters); changeFilters(emptyEnquiryFilters, "all"); }} services={serviceOptions} disabled={!!operation} hasFilters={hasFilters || pendingFilters} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap gap-3"><div className="grid gap-1.5"><Label htmlFor="enquiries-sort">Sort enquiries</Label><select id="enquiries-sort" value={sort} disabled={!!operation} onChange={(e) => { setSort(e.target.value as Sort); setPage(1); }} className={enquirySelectClass}><option value="newest">Newest received</option><option value="oldest">Oldest received</option><option value="updated">Recently updated</option></select></div><div className="grid gap-1.5"><Label htmlFor="enquiries-page-size">Rows per page</Label><select id="enquiries-page-size" value={pageSize} disabled={!!operation} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }} className={enquirySelectClass}>{[25, 50, 100].map((size) => <option key={size}>{size}</option>)}</select></div></div>
+        <Button variant="outline" size="sm" disabled={!data?.total || busy || !!operation} onClick={() => exportCsv("filtered")}><Download /> Export filtered CSV</Button>
+      </div>
+      {pendingFilters && <p className="text-xs text-muted-foreground">Press Search to apply your filter changes. Exports use the applied filters.</p>}
+      {selectedIds.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-3"><p className="text-sm font-medium">{selectedIds.length} selected (up to 100)</p><Button size="sm" variant="ghost" disabled={!!operation} onClick={() => setSelection({})}>Clear selection</Button><Button size="sm" variant="outline" disabled={busy || !!operation} onClick={() => exportCsv("selected")}><Download /> Export selected CSV</Button><div className="flex min-w-0 flex-wrap items-center gap-2"><Label htmlFor="enquiries-bulk-status">Set status</Label><select id="enquiries-bulk-status" value={bulkStatus} disabled={!!operation} onChange={(e) => setBulkStatus(e.target.value as EnquiryStatus)} className={`${enquirySelectClass} w-auto`}>{Object.entries(enquiryStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><Button size="sm" disabled={busy || !!operation} onClick={updateSelected}>{operation === "bulk" && <Loader2 className="animate-spin" />} Update selected</Button></div></div>}
+      {error && <Alert variant="destructive"><CircleAlert /><AlertTitle>{error}</AlertTitle><AlertDescription><Button variant="outline" size="sm" className="mt-2" disabled={!!operation} onClick={() => setRefresh((n) => n + 1)}>Refresh list</Button></AlertDescription></Alert>}
+      {notice && <Alert><CircleCheck /><AlertTitle>{notice}</AlertTitle></Alert>}
+      {!!bulkErrors.length && <Alert variant="destructive"><CircleAlert /><AlertTitle>Some enquiries were not changed</AlertTitle><AlertDescription><ul className="grid gap-2">{bulkErrors.map((item) => <li key={item.id}><a href={hashOf({ page: "enquiries", id: item.id })} onClick={(e) => { e.preventDefault(); navigate({ page: "enquiries", id: item.id }); }} className="underline">Enquiry {item.id.slice(0, 8)}</a>: {item.error}</li>)}</ul></AlertDescription></Alert>}
+      {operation === "export" && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Preparing CSV download…</p>}
+      {busy && !data && <Spinner label="Loading enquiries…" />}
+      {data && <Card className="overflow-hidden py-0" aria-busy={busy}>
+        <Table><TableHeader><TableRow><TableHead className="w-10"><Checkbox checked={allPageSelected ? true : somePageSelected ? "indeterminate" : false} disabled={busy || !!operation || !data.items.length} onCheckedChange={(checked) => selectPage(checked === true)} aria-label="Select all on this page" /></TableHead><TableHead>Contact</TableHead><TableHead className="max-md:hidden">Requirement</TableHead><TableHead>Status</TableHead><TableHead className="max-sm:hidden">Received (IST)</TableHead></TableRow></TableHeader>
+          <TableBody>{data.items.map((item) => <TableRow key={item.id} data-state={selection[item.id] ? "selected" : undefined}>
+            <TableCell><Checkbox checked={!!selection[item.id]} disabled={busy || !!operation} onCheckedChange={(checked) => selectOne(item.id, item.updatedAt, checked === true)} aria-label={`Select ${item.data.name}`} /></TableCell>
+            <TableCell className="max-w-0 min-w-36 whitespace-normal"><a href={hashOf({ page: "enquiries", id: item.id })} onClick={(e) => { e.preventDefault(); navigate({ page: "enquiries", id: item.id }); }} className="break-words font-medium text-primary hover:underline">{item.data.name}</a><p className="mt-0.5 break-words text-xs text-muted-foreground">{item.data.company || item.data.phone}</p><p className="mt-0.5 text-xs text-muted-foreground">{item.data.city}</p>{item.replyCount > 0 && <p className="mt-1 text-xs text-muted-foreground">{item.replyCount} {item.replyCount === 1 ? "reply" : "replies"}</p>}</TableCell>
+            <TableCell className="max-w-64 whitespace-normal text-sm max-md:hidden">{item.data.service || "General enquiry"}{item.data.staffRequired && <p className="mt-1 text-xs text-muted-foreground">Staff required: {item.data.staffRequired}</p>}</TableCell><TableCell><EnquiryStatusBadge value={item.status} /></TableCell><TableCell className="text-xs whitespace-nowrap text-muted-foreground max-sm:hidden">{enquiryDateTime(item.receivedAt)}</TableCell>
+          </TableRow>)}{!data.items.length && <TableRow><TableCell colSpan={5} className="py-12 text-center"><Inbox className="mx-auto mb-3 size-7 text-muted-foreground" /><p className="font-medium">{hasFilters ? "No matching enquiries" : "No enquiries yet"}</p><p className="mt-1 text-sm text-muted-foreground">{hasFilters ? "Try a different search, date range or status." : "New submissions from the website will appear here."}</p></TableCell></TableRow>}</TableBody>
+        </Table>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm"><p className="text-muted-foreground">{data.total} {data.total === 1 ? "enquiry" : "enquiries"}{busy ? " · Updating…" : ` · Page ${data.page} of ${pages}`}</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={busy || !!operation || data.page <= 1} onClick={() => setPage(data.page - 1)}><ChevronLeft /> Previous</Button><Button variant="outline" size="sm" disabled={busy || !!operation || data.page >= pages} onClick={() => setPage(data.page + 1)}>Next <ChevronRight /></Button></div></div>
+      </Card>}
+    </div>
+  </>;
+}

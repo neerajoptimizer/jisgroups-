@@ -2,7 +2,13 @@ import { normalizePost, serializePost, SLUG_RE, validatePost } from "../lib/blog
 import { checkSettings, SECTIONS, serializeSettings, SETTINGS_PATH, settingsImages, UPLOAD_DIRS } from "../lib/settings-schema";
 import { accounts, adminConfigured, clearedCookie, sessionCookie, sessionUser, verifyPassword, verifyTotp, type Role } from "./admin-auth";
 import { createGitHubStore, StoreError, type AdminStore, type Upload } from "./content-store";
-import { isAllowedOrigin, json, type Env } from "./env";
+import { isAllowedOrigin, json as responseJson, type Env } from "./env";
+import { ENQUIRY_STATUSES, EnquiryStoreError, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReplyInput } from "../lib/enquiries";
+import { enquiriesCsv } from "./enquiry-csv";
+import { getReplyDelivery, sendEnquiryReply } from "./mail";
+
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  responseJson(data, status, { "Cache-Control": "private, no-store", Pragma: "no-cache", ...headers });
 
 /**
  * /api/admin/* — the admin dashboard's API. Every route but login needs a session cookie;
@@ -10,7 +16,8 @@ import { isAllowedOrigin, json, type Env } from "./env";
  */
 
 /** Largest request body for an admin route: saves carry compressed images. */
-export const adminBodyLimit = (path: string) => (path === "/api/admin/save" || path === "/api/admin/settings" ? 16 * 1024 * 1024 : 20_000);
+export const adminBodyLimit = (path: string) =>
+  path === "/api/admin/save" || path === "/api/admin/settings" ? 16 * 1024 * 1024 : path === "/api/admin/enquiry" || path === "/api/admin/enquiry/reply" ? 64 * 1024 : 20_000;
 
 const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/login": { methods: ["POST"] },
@@ -23,6 +30,11 @@ const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/deployed": { methods: ["GET"] },
   "/settings": { methods: ["GET", "POST"], role: "admin" },
   "/activity": { methods: ["GET"], role: "admin" },
+  "/enquiries": { methods: ["GET"], role: "admin" },
+  "/enquiry": { methods: ["GET", "POST"], role: "admin" },
+  "/enquiries/export.csv": { methods: ["GET"], role: "admin" },
+  "/enquiries/bulk": { methods: ["POST"], role: "admin" },
+  "/enquiry/reply": { methods: ["POST"], role: "admin" },
 };
 
 const UPLOAD_PATH_RE = new RegExp(`^/images/(?:${UPLOAD_DIRS.join("|")})/[a-z0-9][a-z0-9-]{0,99}\\.(webp|jpg|jpeg|png)$`);
@@ -128,7 +140,7 @@ function storeFailure(e: unknown) {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function onAdminRequest({ request, env, ip, store: injectedStore }: { request: Request; env: Env; ip: string; store?: AdminStore }): Promise<Response> {
+export async function onAdminRequest({ request, env, ip, store: injectedStore, enquiryStore, replyPreview = false }: { request: Request; env: Env; ip: string; store?: AdminStore; enquiryStore?: EnquiryStore; replyPreview?: boolean }): Promise<Response> {
   const url = new URL(request.url);
   const route = url.pathname.replace(/^\/api\/admin/, "").replace(/\/$/, "");
   const method = request.method;
@@ -179,7 +191,54 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore }:
   if (!user) return json({ error: "Your session has ended. Please sign in again." }, 401);
   if (spec.role === "admin" && user.role !== "admin") return json({ error: "Only administrators can do this." }, 403);
   const store = injectedStore ?? createGitHubStore(env);
-  if (route === "/me") return json({ user, publishing: !!store, storage: store?.mode ?? null });
+  if (route === "/me") return json({ user, publishing: !!store, storage: store?.mode ?? null, enquiries: !!enquiryStore }, 200, { "Cache-Control": "no-store" });
+
+  // Leads are private server data, available independently of GitHub publishing configuration.
+  if (route === "/enquiries" || route === "/enquiry" || route === "/enquiries/export.csv" || route === "/enquiries/bulk" || route === "/enquiry/reply") {
+    const reply = (data: unknown, status = 200) => json(data, status, { "Cache-Control": "private, no-store", Pragma: "no-cache" });
+    if (!enquiryStore) return reply({ error: "The enquiry inbox is not configured on this server." }, 503);
+    try {
+      if (route === "/enquiries" || route === "/enquiries/export.csv") {
+        const value = (key: string) => url.searchParams.get(key) || undefined;
+        const query: EnquiryQuery = { q: value("q"), status: value("status") as EnquiryStatus | undefined, service: value("service"),
+          from: value("from"), to: value("to"), sort: value("sort") as EnquiryQuery["sort"] };
+        if (route === "/enquiries/export.csv") {
+          const items = await enquiryStore.exportEnquiries({ ...query, ...(url.searchParams.has("ids") ? { ids: (value("ids") || "").split(",") } : {}) });
+          return new Response(enquiriesCsv(items), { headers: {
+            "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="jis-enquiries-${new Date().toISOString().slice(0, 10)}.csv"`,
+            "Cache-Control": "private, no-store", Pragma: "no-cache", "X-Content-Type-Options": "nosniff",
+          } });
+        }
+        const page = value("page") || "1", size = value("pageSize") || "50";
+        if (!/^[1-9]\d*$/.test(page) || !/^(25|50|100)$/.test(size)) return reply({ error: "Invalid page or page size." }, 400);
+        return reply(await enquiryStore.list({ ...query, page: Number(page), pageSize: Number(size) as 25 | 50 | 100 }));
+      }
+      if (route === "/enquiries/bulk") {
+        if (!Array.isArray(body.items) || typeof body.status !== "string" || !ENQUIRY_STATUSES.includes(body.status as EnquiryStatus)) return reply({ error: "Invalid bulk update." }, 400);
+        return reply(await enquiryStore.bulkUpdate(body.items as { id: string; updatedAt: string }[], body.status as EnquiryStatus));
+      }
+      const replyDelivery = getReplyDelivery(env, replyPreview);
+      if (route === "/enquiry/reply") {
+        if (body.action === "send" && replyDelivery.mode !== "email")
+          return reply({ error: replyDelivery.mode === "preview" ? "Sending replies is disabled in local preview. Save a draft or use your email app." : "Email replies are not configured. Save a draft or use your email app." }, 409);
+        const prepared = await enquiryStore.prepareReply({ id: str(body.id), replyId: str(body.replyId), action: body.action as EnquiryReplyInput["action"],
+          channel: body.channel as EnquiryReplyInput["channel"], subject: body.subject as string, message: body.message as string,
+          ...(body.updatedAt !== undefined ? { updatedAt: str(body.updatedAt) } : {}), author: user.name });
+        if (!prepared.send) return reply({ enquiry: prepared.enquiry, replyDelivery });
+        // The durable reservation makes retries safe. Do not hold the filesystem queue over a provider request.
+        const delivery = await sendEnquiryReply(env, { to: prepared.reply.to, subject: prepared.reply.subject, message: prepared.reply.message, replyId: prepared.reply.id });
+        return reply({ enquiry: await enquiryStore.finishReply(prepared.enquiry.id, prepared.reply.id, delivery), replyDelivery });
+      }
+      if (method === "GET") return reply({ enquiry: await enquiryStore.get(url.searchParams.get("id") || ""), replyDelivery });
+      if (typeof body.notes !== "string" || typeof body.status !== "string" || !ENQUIRY_STATUSES.includes(body.status as EnquiryStatus))
+        return reply({ error: "Invalid enquiry update." }, 400);
+      return reply({ enquiry: await enquiryStore.update({ id: str(body.id), status: body.status as EnquiryStatus, notes: body.notes, updatedAt: str(body.updatedAt) }) });
+    } catch (error) {
+      if (error instanceof EnquiryStoreError) return reply({ error: error.message }, error.status);
+      console.error("[admin] Private enquiry storage failed.");
+      return reply({ error: "Could not read or save enquiries. Please try again." }, 503);
+    }
+  }
   if (!store) return json({ error: "Publishing is not set up on the server (ADMIN_GITHUB_TOKEN, ADMIN_GITHUB_REPO)." }, 503);
 
   try {

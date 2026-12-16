@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, type StorageMode, type User } from "./client";
 
-export type AdminSession = { user: User; publishing: boolean; storage: StorageMode };
+export type AdminSession = { user: User; publishing: boolean; storage: StorageMode; enquiries: boolean };
 
 /** Username + password, then (for accounts with two-step sign-in) the authenticator code. */
 export function Login({ onDone, note }: { onDone: (session: AdminSession) => void; note?: string }) {

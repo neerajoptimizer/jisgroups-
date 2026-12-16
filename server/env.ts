@@ -7,10 +7,14 @@ export type Env = {
   ENQUIRY_TO_EMAIL?: string;
   /** Sender for API-sent emails, e.g. "JIS Group <noreply@jisgroup.in>" (must be verified with the provider). */
   EMAIL_FROM?: string;
+  /** Business mailbox receiving customers' responses to replies sent by an administrator. */
+  ADMIN_REPLY_TO?: string;
   BREVO_API_KEY?: string;
   RESEND_API_KEY?: string;
   FORMSUBMIT_DISABLED?: string;
   ENQUIRY_WEBHOOK_URL?: string;
+  /** Days an open enquiry blocks a new one from the same phone number or email (default 30; 0 accepts repeats). */
+  ENQUIRY_REPEAT_DAYS?: string;
   /** Admin dashboard accounts: comma-separated `username:role:hash[:2fa-secret]` entries made with `npm run admin:user`. */
   ADMIN_USERS?: string;
   /** Signs admin sessions; at least 32 random characters. Changing it signs everyone out. */

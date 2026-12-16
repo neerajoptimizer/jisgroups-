@@ -20,6 +20,7 @@ import { Login, type AdminSession } from "./Login";
 import { PageSeoEditor } from "./PageSeoEditor";
 import { PostList } from "./PostList";
 import { SettingsEditor } from "./SettingsEditor";
+import { EnquiriesPage } from "./EnquiriesPage";
 
 // The Markdown editor is the heaviest part of the dashboard: load it only when a post is opened.
 const PostEditor = dynamic(() => import("./PostEditor").then((m) => m.PostEditor), {
@@ -34,10 +35,12 @@ export default function AdminApp(props: AdminProps) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [publishing, setPublishing] = useState(false);
   const [storage, setStorage] = useState<StorageMode>(null);
+  const [enquiriesEnabled, setEnquiriesEnabled] = useState(false);
   const [fatal, setFatal] = useState("");
   const acceptSession = useCallback((session: AdminSession) => {
     setPublishing(session.publishing);
     setStorage(session.storage ?? (session.publishing ? "github" : null));
+    setEnquiriesEnabled(!!session.enquiries);
     setUser(session.user);
   }, []);
 
@@ -62,10 +65,10 @@ export default function AdminApp(props: AdminProps) {
         <Login onDone={acceptSession} />
       </Centered>
     );
-  return <Shell {...props} siteUrl={storage === "local" ? window.location.origin : props.siteUrl} user={user} publishing={publishing} storage={storage} onSignedOut={() => setUser(null)} onSessionChange={acceptSession} />;
+  return <Shell {...props} siteUrl={storage === "local" ? window.location.origin : props.siteUrl} user={user} publishing={publishing} storage={storage} enquiriesEnabled={enquiriesEnabled} onSignedOut={() => setUser(null)} onSessionChange={acceptSession} />;
 }
 
-function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUrl, services, library, pages }: AdminProps & { user: User; publishing: boolean; storage: StorageMode; onSignedOut: () => void; onSessionChange: (session: AdminSession) => void }) {
+function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSessionChange, siteUrl, services, library, pages }: AdminProps & { user: User; publishing: boolean; storage: StorageMode; enquiriesEnabled: boolean; onSignedOut: () => void; onSessionChange: (session: AdminSession) => void }) {
   const router = useRouter();
   const refreshLocalContent = useCallback(() => {
     if (storage === "local") router.refresh();
@@ -81,8 +84,10 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
   const dirty = useRef(false);
   // A fresh, unconfigured login must not mount API-backed pages. If configuration disappears
   // during reauthentication, keep the existing editor mounted so its unsaved draft survives.
-  const contentReady = useRef(publishing);
-  if (publishing) contentReady.current = true;
+  const contentReady = useRef<number | null>(publishing ? pageKey : null);
+  if (publishing) contentReady.current = pageKey;
+  const needsContent = route.page !== "dashboard" && route.page !== "enquiries";
+  const pageAvailable = !needsContent || publishing;
 
   const go = useCallback(
     (next: Route, mode: "push" | "replace" | "none" = "push") => {
@@ -100,18 +105,16 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
 
   const navigate = useCallback(
     (next: Route) => {
-      if (!publishing) return;
       if (dirty.current && !confirm(LEAVE)) return;
       go(next);
     },
-    [go, publishing],
+    [go],
   );
 
   useEffect(() => {
     history.replaceState(null, "", hashOf(routeRef.current));
     // Back / forward buttons.
     const onPop = () => {
-      if (!publishing) return history.replaceState(null, "", hashOf(routeRef.current));
       const next = parseRoute(window.location.hash);
       if (hashOf(next) === hashOf(routeRef.current)) return;
       if (dirty.current && !confirm(LEAVE)) return history.pushState(null, "", hashOf(routeRef.current));
@@ -119,7 +122,7 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [go, publishing]);
+  }, [go]);
 
   // ---- Deploys: after a save, follow the commit until the live website includes it ----
   const [deploy, setDeploy] = useState<Deploy | null>(null);
@@ -215,6 +218,7 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
       user,
       isAdmin,
       storage,
+      enquiriesEnabled,
       siteUrl,
       library,
       pages,
@@ -227,7 +231,7 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
       refreshLocalContent,
       settings: { file: settingsFile, error: settingsError, load: loadSettings, save: saveSettings },
     }),
-    [user, isAdmin, storage, siteUrl, library, pages, services, navigate, setDirty, sessionExpired, deploy, trackDeploy, refreshLocalContent, settingsFile, settingsError, loadSettings, saveSettings],
+    [user, isAdmin, storage, enquiriesEnabled, siteUrl, library, pages, services, navigate, setDirty, sessionExpired, deploy, trackDeploy, refreshLocalContent, settingsFile, settingsError, loadSettings, saveSettings],
   );
 
   let page: React.ReactNode;
@@ -259,6 +263,9 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
     case "activity":
       page = <ActivityPage key={pageKey} />;
       break;
+    case "enquiries":
+      page = <EnquiriesPage key={pageKey} id={route.id} />;
+      break;
   }
 
   return (
@@ -282,11 +289,11 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
             </header>
             {!publishing && (
               <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-                Editing is unavailable until content storage is configured.
+                Website editing requires content storage.{enquiriesEnabled && isAdmin ? " Your enquiries inbox is available." : ""}
               </div>
             )}
             <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-6 lg:px-8">
-              {!publishing && (
+              {!pageAvailable && (
                 <div className="max-w-xl rounded-xl border bg-card p-6" role="status">
                   <h1 className="font-heading text-xl font-semibold">Content storage required</h1>
                   <p className="mt-3 text-sm text-muted-foreground">You are signed in. Configure local workspace storage for development, or connect the website&apos;s GitHub repository for remote publishing.</p>
@@ -298,7 +305,7 @@ function Shell({ user, publishing, storage, onSignedOut, onSessionChange, siteUr
                   </Button>
                 </div>
               )}
-              <div hidden={!publishing}>{contentReady.current ? page : null}</div>
+              <div hidden={!pageAvailable}>{pageAvailable || contentReady.current === pageKey ? page : null}</div>
             </div>
           </SidebarInset>
         </SidebarProvider>
@@ -331,6 +338,10 @@ function Crumbs({ route }: { route: Route }) {
     parts.push({ label: s.group === "content" ? "Website content" : "Settings" }, { label: s.title });
   }
   if (route.page === "activity") parts.push({ label: "Activity log" });
+  if (route.page === "enquiries") {
+    parts.push({ label: "Enquiries", to: { page: "enquiries" } });
+    if (route.id) parts.push({ label: "Enquiry details" });
+  }
   const { navigate } = useAdmin();
   return (
     <Breadcrumb className="min-w-0">

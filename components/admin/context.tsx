@@ -11,6 +11,7 @@ export type Route =
   | { page: "posts" }
   | { page: "post"; slug?: string }
   | { page: "settings"; section: SectionId }
+  | { page: "enquiries"; id?: string }
   | { page: "activity" };
 
 export function parseRoute(hash: string): Route {
@@ -21,6 +22,9 @@ export function parseRoute(hash: string): Route {
   if (post) return { page: "post", slug: post[1] };
   if (h === "posts") return { page: "posts" };
   if (h === "activity") return { page: "activity" };
+  if (h === "enquiries") return { page: "enquiries" };
+  const enquiry = /^enquiries\/([a-zA-Z0-9-]{1,80})$/.exec(h);
+  if (enquiry) return { page: "enquiries", id: enquiry[1] };
   const settings = /^settings\/([a-z]+)$/.exec(h);
   if (settings && sectionById(settings[1])) return { page: "settings", section: settings[1] as SectionId };
   return { page: "dashboard" };
@@ -38,11 +42,13 @@ export function hashOf(r: Route) {
       return `#/settings/${r.section}`;
     case "activity":
       return "#/activity";
+    case "enquiries":
+      return r.id ? `#/enquiries/${r.id}` : "#/enquiries";
   }
 }
 
 /** Routes that need the admin role (editors only manage blog posts). */
-export const adminOnly = (r: Route) => r.page === "settings" || r.page === "activity";
+export const adminOnly = (r: Route) => r.page === "settings" || r.page === "activity" || r.page === "enquiries";
 
 // ---- Shared state ----
 
@@ -62,6 +68,7 @@ type AdminContextValue = {
   user: User;
   isAdmin: boolean;
   storage: StorageMode;
+  enquiriesEnabled: boolean;
   siteUrl: string;
   library: Library;
   pages: SitePage[];

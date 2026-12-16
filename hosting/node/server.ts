@@ -1,9 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
+import { join } from "node:path";
 import { onRequestGet } from "../../functions/api/captcha";
 import { onRequestPost } from "../../functions/api/enquiry";
 import { adminBodyLimit, onAdminRequest } from "../../server/admin";
 import { createLocalContentStore } from "../../server/local-content-store";
+import { createEnquiryStore } from "../../server/enquiry-store";
 import { json, type Env } from "../../server/env";
 
 const MAX_BODY_BYTES = 20_000;
@@ -15,7 +17,7 @@ if ((process.env.CAPTCHA_SECRET || "").length < 32) {
 
 const names = [
   "RECAPTCHA_SITE_KEY", "RECAPTCHA_SECRET_KEY", "CAPTCHA_SECRET", "ENQUIRY_TO_EMAIL",
-  "EMAIL_FROM", "BREVO_API_KEY", "RESEND_API_KEY", "FORMSUBMIT_DISABLED", "ENQUIRY_WEBHOOK_URL",
+  "EMAIL_FROM", "ADMIN_REPLY_TO", "BREVO_API_KEY", "RESEND_API_KEY", "FORMSUBMIT_DISABLED", "ENQUIRY_WEBHOOK_URL", "ENQUIRY_REPEAT_DAYS",
   "ADMIN_USERS", "ADMIN_SESSION_SECRET", "ADMIN_ALLOWED_IPS",
   "ADMIN_GITHUB_TOKEN", "ADMIN_GITHUB_REPO", "ADMIN_GITHUB_BRANCH", "ADMIN_GITHUB_API",
 ] as const;
@@ -25,6 +27,13 @@ const env: Env = Object.fromEntries(names.map((name) => [name, process.env[name]
 const localStore = process.env.NODE_ENV === "development" && process.env.JIS_ADMIN_LOCAL_ROOT
   ? createLocalContentStore(process.env.JIS_ADMIN_LOCAL_ROOT)
   : undefined;
+// Leads are private server data, independent of the website repository and its releases.
+const enquiryDirectory = localStore
+  ? join(process.env.JIS_ADMIN_LOCAL_ROOT!, ".jis-admin", "enquiries")
+  : process.env.ENQUIRY_DATA_DIR || (process.platform === "win32"
+    ? join(process.env.ProgramData || "C:\\ProgramData", "JISGroup", "enquiries")
+    : "/var/lib/jis-group/enquiries");
+const enquiryStore = createEnquiryStore(enquiryDirectory);
 
 // Existing shared handlers use fetch. Bound each external request without changing them.
 const nativeFetch = globalThis.fetch;
@@ -124,10 +133,11 @@ const server = createServer(async (req, res) => {
     if (method !== "POST") req.resume();
     const request = new Request(`http://127.0.0.1${path}${admin ? url.search : ""}`, { method, headers, body });
     const response = admin
-      ? await onAdminRequest({ request, env, ip: clientIp(req), store: localStore })
+      ? await onAdminRequest({ request, env, ip: clientIp(req), store: localStore, enquiryStore,
+        replyPreview: !!localStore && process.env.ADMIN_REPLY_SEND_IN_PREVIEW !== "1" })
       : path === "/api/captcha"
         ? await onRequestGet({ request, env })
-        : await onRequestPost({ request, env });
+        : await onRequestPost({ request, env, enquiryStore, storageOnly: !!localStore });
     await send(res, response);
   } catch (error) {
     if (error instanceof BodyTooLarge) {

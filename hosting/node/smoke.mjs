@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import http from "node:http";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { startFakeGitHub } from "./fake-github.mjs";
 import { verifyTotp } from "../../build/node/server/admin-auth.js";
 
@@ -54,11 +56,16 @@ const github = await startFakeGitHub({
   files: { "content/blog/existing-post.md": EXISTING, "content/blog/same-content.md": EXISTING, "content/settings.json": SETTINGS, ...sharedImages },
 });
 
-// Every case stops before mail delivery; credentials and optional delivery channels are cleared.
+const enquiryFixture = mkdtempSync(join(tmpdir(), "jis-api-enquiries-"));
+// Accepted leads persist only in a temporary folder. Every delivery channel is disabled.
 function startApi(extraEnv = {}) {
   const child = spawn(process.execPath, [resolve("build/node/hosting/node/server.js")], {
     env: {
       ...process.env,
+      NODE_ENV: "production",
+      JIS_ADMIN_LOCAL_ROOT: "",
+      ADMIN_REPLY_SEND_IN_PREVIEW: "",
+      ENQUIRY_DATA_DIR: enquiryFixture,
       PORT: "0",
       ADMIN_USERS: [writerLine, ownerLine, secureLine].join(","),
       ADMIN_SESSION_SECRET: "jis-node-adapter-local-smoke-admin-secret",
@@ -134,10 +141,13 @@ try {
   const challenge = await response.json();
   assert.equal(challenge.provider, "math");
   assert.equal(typeof challenge.token, "string");
-  // The form needs no captcha: name + phone + city passes validation and reaches delivery, which is
-  // disabled here (502), so nothing is sent. A missing field is still rejected.
+  // The form needs no captcha: a valid lead is durably received even with notifications disabled.
   const lead = { name: "Smoke Test", phone: "+91 98765 43210", city: "Noida" };
-  assert.equal((await post(lead)).status, 502);
+  assert.equal((await post(lead)).status, 200);
+  // One open request per person: the same number in another format is refused, not stored twice.
+  response = await post({ ...lead, phone: "098765 43210" });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).duplicate, true);
   assert.equal((await post({ ...lead, city: "" })).status, 400);
   assert.equal((await post("{")).status, 400);
   assert.equal((await post("null")).status, 400);
@@ -208,7 +218,7 @@ try {
   const setCookie = response.headers.get("set-cookie");
   assert.match(setCookie, /^jis_admin=[\w-]+\.[\w-]+; Path=\/api\/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=43200$/);
   const cookie = setCookie.split(";")[0];
-  assert.deepEqual(await (await admin("/me", { cookie })).json(), { user: { name: "writer", role: "editor" }, publishing: true, storage: "github" });
+  assert.deepEqual(await (await admin("/me", { cookie })).json(), { user: { name: "writer", role: "editor" }, publishing: true, storage: "github", enquiries: true });
   // Change significant signature bits, not the unused padding bits of its final base64 character.
   const forged = cookie.replace(/\.([A-Za-z0-9_-])/, (_, c) => `.${c === "A" ? "B" : "A"}`);
   assert.equal((await admin("/me", { cookie: forged })).status, 401);
@@ -450,4 +460,7 @@ try {
   await github.close();
   await api.stop();
   await restricted?.stop();
+  assert.equal(dirname(resolve(enquiryFixture)), resolve(tmpdir()));
+  assert.ok(basename(enquiryFixture).startsWith("jis-api-enquiries-"));
+  await rm(enquiryFixture, { recursive: true, force: true });
 }

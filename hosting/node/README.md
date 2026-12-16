@@ -43,23 +43,28 @@ The launcher supplies the private `JIS_ADMIN_LOCAL_ROOT` flag; the Node service 
 mode only with `NODE_ENV=development`. Production retains its GitHub-backed publishing workflow.
 Local storage changes no account, role, origin or session checks.
 
-Enquiry submissions still use the configured delivery providers; local content storage only affects
-the dashboard. The isolated tests below use temporary content folders and fake services, and send no
-messages. The plain `npx next dev` command starts only the website; use `npm run dev` when testing the
-dashboard or forms.
+Local form submissions are saved privately to the ignored `.jis-admin/enquiries/` directory and appear
+in the administrator's **Enquiries** tab. Local mode disables all email and webhook notifications, even
+when delivery credentials are present, and uses this local directory regardless of `ENQUIRY_DATA_DIR`.
+Direct admin reply sending is also disabled by default; the optional explicit opt-in is described below.
+Submissions survive a restart and are never committed with website content. The isolated tests below
+use temporary folders and fake services, and send no messages. The plain `npx next dev` command starts
+only the website; use `npm run dev` when testing the dashboard or forms.
 
 Run the local storage regression checks without touching this checkout's content:
 
 ```sh
 npm run build:api
 npm run test:admin:local
+npm run test:enquiries
 ```
 
 These checks use real admin authentication and the real filesystem store in an isolated temporary
 folder. They cover persisted settings/posts/images/activity, actual API process restart, the production
 storage gate, draft/publish/delete behavior, concurrent conflicts, failed-save rollback, roles and unsafe
-paths. `npm run test:api` also runs them after the existing
-GitHub-backed API smoke checks.
+paths. The enquiry checks cover persisted forms, retries, notification/write failures, admin-only
+access, search, status/notes, conflicts and actual process restart. `npm run test:api` runs both suites
+after the existing GitHub-backed API smoke checks. Every server fixture uses temporary private data.
 
 ## Build and service setup
 
@@ -69,7 +74,7 @@ From the repository root:
 npm ci
 npm run build
 npx tsc -p hosting/node/tsconfig.json
-node hosting/node/smoke.mjs
+npm run test:api
 ```
 
 Install the full `build/node/` tree and `out/` together in a release under
@@ -84,8 +89,8 @@ After installing the unit in `/etc/systemd/system/`, run
 `sudo systemctl daemon-reload` and `sudo systemctl enable --now jis-group-api`.
 Restart `jis-group-api` when switching releases or changing its environment.
 
-The smoke script starts an isolated service on an ephemeral port and tests only
-requests that cannot deliver email or webhooks.
+The smoke scripts start isolated services on ephemeral ports with temporary private data directories.
+Delivery is disabled or mocked; no email or webhook messages are sent.
 
 Keep `/etc/jis-group.env` owned by root with mode `0600`; systemd reads it before
 starting the service as the unprivileged `jisgroup` account. Set
@@ -120,10 +125,90 @@ location ~ ^/api/(captcha|enquiry)/?$ {
 ```
 
 The service additionally enforces a 20,000-byte limit for actual request bodies,
-including chunked requests (16 MB for post and settings saves, which carry images). It binds only to `127.0.0.1`, accepts forwarded IPs
+including chunked requests (64 KiB for enquiry-note updates and 16 MB for post and settings saves,
+which carry images). It binds only to `127.0.0.1`, accepts forwarded IPs
 only from loopback, and limits each outgoing HTTP request to 10 seconds. Keep
 `/healthz` private; it reports process readiness, not delivery-provider status.
 Use systemd with a dedicated unprivileged user and `Restart=on-failure`.
+
+## Private enquiry inbox
+
+The Node API saves validated form submissions before attempting email/webhook notifications. A successful
+public response means the enquiry was stored, even if notification delivery failed. The public response
+contains no enquiry ID or contact details. Repeated requests with the same submission ID and data reuse
+the stored enquiry; reusing an ID for different data is rejected. Invalid submissions, honeypots and
+rate-limited requests are not stored.
+
+Each person can have one open request. A submission from the same phone number (compared by digits,
+ignoring `+91` and a leading `0`) or the same email as an enquiry that is still `new` or `contacted`, and
+was received within `ENQUIRY_REPEAT_DAYS` days (default 30), is refused with HTTP 409 and
+`{ "duplicate": true }`: nothing is stored or sent, and the form tells the visitor that their request is
+already with the team, with the phone number for anything urgent. It does not open the thank-you page or
+record a lead conversion. Closing the earlier enquiry lets that person send a new one;
+`ENQUIRY_REPEAT_DAYS=0` turns the rule off. The check runs inside the store's write queue, so
+simultaneous submissions still create one enquiry, and an unreadable old record never blocks a new lead.
+The browser also remembers requests it sent in the last day (as hashes) and answers a repeat at once. The
+PHP and Cloudflare adapters have no inbox, so they refuse a repeat for 24 hours instead (Cloudflare per
+instance, best effort).
+
+Only authenticated `admin` accounts can list, search or update enquiries in `/admin`. The inbox records
+the submitted fields, received time, notification outcome, status (`new`, `contacted`, `closed`) and
+internal notes. Stale edits are rejected so two admins cannot silently overwrite each other. Inbox access
+needs `ADMIN_USERS` and `ADMIN_SESSION_SECRET`, but no GitHub credentials. Enquiries and notes never enter
+the public content repository or static export.
+
+Production storage is selected by the absolute `ENQUIRY_DATA_DIR` runtime variable. Its default is
+`/var/lib/jis-group/enquiries` on Linux, or `%ProgramData%\JISGroup\enquiries` on Windows. The supplied
+systemd unit explicitly uses the Linux path and sets `StateDirectory=jis-group` with mode `0700`.
+Systemd creates the private parent directory for `jisgroup` and allows writes there despite
+`ProtectSystem=strict`. The store creates private directories and atomic record files; it refuses
+symlinked directories and linked records.
+
+Install the updated unit and reload/restart it when enabling this feature on an existing server. Keep
+the directory outside `out/`, the release tree and Git. Back it up separately as private customer data;
+switching or rolling back website releases must preserve it. The current adapter runs one Node API
+process per data directory; do not point multiple workers at the same directory. If you override the
+path under systemd, provision ownership and a narrowly scoped writable path in the unit as well.
+
+The PHP and Cloudflare adapters use the shared delivery behavior without this Node filesystem store.
+They do not populate the admin inbox unless a separate persistent storage integration is provided.
+
+### Enquiry exports and replies
+
+Admins can filter by search text, status, service and received date, change the sort order and choose
+a page size. Date filters include the full selected days in India time. **Export CSV** downloads every
+matching enquiry, including results beyond the current page; a selected export includes only the
+selected IDs. CSV uses UTF-8, quotes embedded commas/line breaks and protects spreadsheet formula
+prefixes. Treat downloaded files as private customer data.
+
+Bulk status changes check each selected enquiry's version. The result identifies stale or failed
+items so the admin can reload those entries; successful changes are retained. Viewing or exporting
+records does not change their status.
+
+Each enquiry keeps its own reply drafts and history. The server obtains the recipient from the
+saved enquiry and the author from the signed-in administrator. Save a draft before leaving it; drafts
+survive API restarts. Email and WhatsApp compose actions open the admin's external app, and do not
+claim delivery. **Log as sent externally** is a separate confirmation that the admin already sent it.
+Sending or logging a reply marks a `new` enquiry `contacted`; closed enquiries remain closed.
+
+To send email directly from the production dashboard, configure `BREVO_API_KEY` or `RESEND_API_KEY`
+and a verified `EMAIL_FROM` in `/etc/jis-group.env`, then restart the API. These are the same provider
+settings used by enquiry notifications. Set optional `ADMIN_REPLY_TO` to the business mailbox that should
+receive customer responses; it defaults to `ENQUIRY_TO_EMAIL` (or the configured business inbox).
+FormSubmit and `ENQUIRY_WEBHOOK_URL` do not support customer replies. With no configured email provider,
+drafts and external compose/log actions still work.
+
+Local development disables direct sending by default, even when provider credentials are present. To
+enable explicit **Send email** actions locally, put `ADMIN_REPLY_SEND_IN_PREVIEW=1`, a provider API key
+and a verified `EMAIL_FROM` in the ignored `.env.development.local`, then restart `npm run dev`.
+This opt-in sends real replies when the admin chooses Send; automatic public-form notifications remain
+disabled. Leave it unset for normal development and automated tests.
+
+A send attempt is saved before contacting the provider. Double-clicking or retrying that same attempt
+does not send it again. A rejected attempt is shown as failed; a timeout or lost provider response may
+have an unknown outcome. Check the provider or your mailbox before making a new attempt in that case.
+History preserves the attempt and its result across restarts. Incoming customer email replies are
+not downloaded or synced into this dashboard; read them in the receiving mailbox.
 
 Deploy the full `build/node/` tree alongside `out/`. nginx should serve only
 `out/`, with clean URL `.html` resolution and a real 404. Do not put source,
@@ -136,14 +221,14 @@ For automatic deployment on pushes to `main`, see
 
 ## Admin dashboard
 
-`https://jisgroup.in/admin` manages blog posts and shared site content. Its API (`/api/admin/*`) runs in
+`https://jisgroup.in/admin` manages blog posts, shared site content and private enquiries. Its API (`/api/admin/*`) runs in
 this Node service; the PHP and Cloudflare enquiry adapters do not implement it. Each content save commits
 to GitHub, triggering the normal static build and deployment on the configured deploy branch.
 
 | Role | Permissions |
 | --- | --- |
 | `editor` | Create, edit, save drafts, publish and delete any blog post; check deployment status |
-| `admin` | All editor permissions, plus shared site settings/content and the content activity log |
+| `admin` | All editor permissions, plus shared site settings/content, the content activity log and the private enquiry inbox |
 
 Accounts are configured in the server environment, not created through the dashboard. Add these values
 to `/etc/jis-group.env`:
@@ -198,7 +283,8 @@ Cloudflare preview origins are refused by the admin API. Failed sign-ins are rat
 username.
 
 Nginx needs the `/api/admin/` block from `nginx-routes.conf` (larger body limit for images and a longer
-timeout while GitHub responds). Copy the file to `/etc/nginx/snippets/jis-group-routes.conf`, then run
+timeout while GitHub responds) and its `location = /admin` block, which serves the dashboard page with no
+caching, framing or indexing and a strict Content-Security-Policy. Copy the file to `/etc/nginx/snippets/jis-group-routes.conf`, then run
 `sudo nginx -t && sudo systemctl reload nginx`. Deployments do not change Nginx configuration.
 
 If `main` requires pull requests, the token's account needs the repository's approved exception for

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useId } from "react";
-import { ArrowRight, CircleAlert, CircleCheck, FilePlus2, FileSearch, History, Info, MapPin, Newspaper } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck, FilePlus2, FileSearch, History, Inbox, Info, MapPin, Newspaper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SectionId, Settings } from "@/lib/settings-schema";
+import type { EnquiryList } from "@/lib/enquiries";
 import { describe, LiveStatus, websiteStatus, type LiveState } from "./ActivityPage";
 import { api, ApiError, displayName, formatDate, timeAgo, type Activity, type ListedPost } from "./client";
 import { hashOf, useAdmin, type Route } from "./context";
@@ -69,11 +70,27 @@ const greeting = () => {
 };
 
 export function Dashboard({ publishing }: { publishing: boolean }) {
-  const { user, isAdmin, navigate, settings, sessionExpired, pages, storage } = useAdmin();
+  const { user, isAdmin, navigate, settings, sessionExpired, pages, storage, enquiriesEnabled } = useAdmin();
   const [posts, setPosts] = useState<ListedPost[] | null>(null);
   const [activity, setActivity] = useState<Activity[] | null>(null);
   const [status, setStatus] = useState<LiveState | null>(null);
   const [error, setError] = useState("");
+  const [enquiryCounts, setEnquiryCounts] = useState<EnquiryList["counts"] | null>(null);
+  const [enquiryError, setEnquiryError] = useState("");
+
+  useEffect(() => {
+    if (!isAdmin || !enquiriesEnabled) return;
+    let active = true;
+    setEnquiryError("");
+    api<EnquiryList>("/enquiries?page=1")
+      .then((result) => { if (active) setEnquiryCounts(result.counts); })
+      .catch((e: ApiError) => {
+        if (!active) return;
+        if (e.status === 401) sessionExpired();
+        setEnquiryError(e.message);
+      });
+    return () => { active = false; };
+  }, [isAdmin, enquiriesEnabled, sessionExpired]);
 
   useEffect(() => {
     if (!publishing) return;
@@ -113,6 +130,26 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
     </a>
   );
 
+  if (!publishing) return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-bold tracking-tight">{greeting()}, {displayName(user.name)}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{isAdmin && enquiriesEnabled ? "Review website enquiries and keep track of follow-ups." : "Website editing is not configured on this server."}</p>
+        </div>
+        {isAdmin && enquiriesEnabled && <Button size="sm" onClick={() => navigate({ page: "enquiries" })}><Inbox /> Open enquiries</Button>}
+      </div>
+      {enquiryError && <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"><CircleAlert className="size-4 shrink-0" /> Could not load enquiry counts: {enquiryError}</p>}
+      {isAdmin && enquiriesEnabled && !enquiryError && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="New enquiries" value={enquiryCounts?.new} onClick={() => navigate({ page: "enquiries" })} />
+        <Stat label="Contacted" value={enquiryCounts?.contacted} onClick={() => navigate({ page: "enquiries" })} />
+        <Stat label="Closed" value={enquiryCounts?.closed} onClick={() => navigate({ page: "enquiries" })} />
+        <Stat label="All enquiries" value={enquiryCounts?.total} onClick={() => navigate({ page: "enquiries" })} />
+      </div>}
+      <Card><CardHeader><CardTitle>Website editing is unavailable</CardTitle><CardDescription>Posts, gallery and website settings need content storage to be configured. {isAdmin && enquiriesEnabled ? "Your enquiries inbox is connected separately and remains available." : "Ask an administrator to check the server configuration."}</CardDescription></CardHeader></Card>
+    </div>
+  );
+
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -125,6 +162,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {isAdmin && enquiriesEnabled && <Button size="sm" variant="outline" onClick={() => navigate({ page: "enquiries" })}><Inbox /> Enquiries</Button>}
           <Button size="sm" onClick={() => navigate({ page: "post" })} disabled={!publishing}>
             <FilePlus2 /> New post
           </Button>
@@ -146,6 +184,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
           <CircleAlert className="size-4" /> {error}
         </p>
       )}
+      {enquiryError && <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"><CircleAlert className="size-4 shrink-0" /> Could not load enquiry counts: {enquiryError}</p>}
       {isAdmin && settings.file?.problem && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" role="alert">
           <CircleAlert className="size-4 shrink-0" />
@@ -156,7 +195,8 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
         </div>
       )}
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${isAdmin ? "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <div className={`grid gap-4 sm:grid-cols-2 ${isAdmin ? enquiriesEnabled && !enquiryError ? "xl:grid-cols-5" : "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
+        {isAdmin && enquiriesEnabled && !enquiryError && <Stat label="New enquiries" value={enquiryCounts?.new} onClick={() => navigate({ page: "enquiries" })} />}
         <Stat label={storage === "local" ? "Published locally" : "Published posts"} value={published} onClick={() => navigate({ page: "posts" })} />
         <Stat label="Drafts" value={drafts} onClick={() => navigate({ page: "posts" })} />
         {isAdmin ? (

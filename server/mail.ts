@@ -1,5 +1,6 @@
 import { site } from "../lib/site";
 import type { Env } from "./env";
+import { ENQUIRY_ID_RE } from "../lib/enquiries";
 
 /**
  * Enquiry emails over HTTP APIs (Cloudflare Workers cannot use SMTP libraries).
@@ -126,7 +127,7 @@ async function sendViaFormSubmit(env: Env, d: Data) {
   if (!res.ok || String(j.success) !== "true") throw new Error(`FormSubmit: ${j.message || res.status}`);
 }
 
-/** Deliver an enquiry to the business inbox. Returns false only when no channel is configured. */
+/** Deliver an enquiry to the business inbox. Returns false if delivery is disabled or awaits activation. */
 export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
   const send = apiProvider(env);
   if (send) {
@@ -134,10 +135,84 @@ export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
     return true;
   }
   if (env.FORMSUBMIT_DISABLED) return false;
-  await sendViaFormSubmit(env, d).catch((err: Error) => {
-    // Before the one-time activation click, don't show customers an error — log it instead.
-    if (/activat/i.test(err.message)) return console.error("[enquiry] FormSubmit not activated yet", d);
+  try {
+    await sendViaFormSubmit(env, d);
+  } catch (err) {
+    if (err instanceof Error && /activat/i.test(err.message)) {
+      console.error("[enquiry] FormSubmit not activated yet.");
+      return false;
+    }
     throw err;
-  });
+  }
   return true;
+}
+
+export type ReplyMailResult = {
+  status: "sent" | "failed" | "unknown";
+  error?: string;
+  providerMessageId?: string;
+};
+
+const replyAddress = (value: string) => value.length <= 254 && /^[^\s@<>,;:"\\\x00-\x1f\x7f]+@[^\s@<>,;:"\\\x00-\x1f\x7f]+\.[^\s@<>,;:"\\\x00-\x1f\x7f]+$/.test(value);
+
+/** A reply needs an explicitly configured sender and an email API; FormSubmit is receipt-only. */
+export function getReplyDelivery(env: Env, preview = false): { mode: "preview" | "email" | "unconfigured"; from?: string } {
+  if (preview) return { mode: "preview" };
+  if (!env.EMAIL_FROM?.trim() || /[\r\n\x00]/.test(env.EMAIL_FROM) || !apiProvider(env)) return { mode: "unconfigured" };
+  const sender = parseFrom(env);
+  if (!replyAddress(sender.email) || !replyAddress((env.ADMIN_REPLY_TO || ownerInbox(env)).trim())) return { mode: "unconfigured" };
+  return { mode: "email", from: sender.email };
+}
+
+/** Called only after the admin handler durably reserves a unique reply attempt. Never retries or falls back. */
+export async function sendEnquiryReply(env: Env, input: { to: string; subject: string; message: string; replyId: string }): Promise<ReplyMailResult> {
+  if (getReplyDelivery(env).mode !== "email") return { status: "failed", error: "Email sending is not configured. Save a draft or use your email app." };
+  if (!replyAddress(input.to) || !ENQUIRY_ID_RE.test(input.replyId) || !input.subject.trim() || input.subject.length > 160 || /[\r\n\x00-\x1f\x7f]/.test(input.subject) || !input.message.trim() || input.message.length > 5000)
+    return { status: "failed", error: "The reply contains an invalid address, subject or message." };
+
+  const sender = parseFrom(env);
+  const responseAddress = (env.ADMIN_REPLY_TO || ownerInbox(env)).trim();
+  if (!replyAddress(responseAddress)) return { status: "failed", error: "The business reply-to address is not configured correctly." };
+  const html = layout(input.subject, `<div style="font-size:15px;line-height:1.7;white-space:pre-wrap">${esc(input.message)}</div>`);
+  const brevo = !!env.BREVO_API_KEY;
+  const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
+  if (brevo) headers["api-key"] = env.BREVO_API_KEY!;
+  else {
+    headers.Authorization = `Bearer ${env.RESEND_API_KEY}`;
+    headers["Idempotency-Key"] = input.replyId;
+  }
+  const payload = brevo ? {
+    sender,
+    to: [{ email: input.to }],
+    replyTo: { email: responseAddress },
+    subject: input.subject,
+    htmlContent: html,
+    textContent: input.message,
+    headers: { idempotencyKey: input.replyId },
+  } : {
+    from: `${sender.name} <${sender.email}>`,
+    to: [input.to],
+    reply_to: responseAddress,
+    subject: input.subject,
+    html,
+    text: input.message,
+  };
+  const unconfirmed: ReplyMailResult = { status: "unknown", error: "Delivery could not be confirmed. Check the email provider before creating another send attempt." };
+  try {
+    const response = await fetch(brevo ? "https://api.brevo.com/v3/smtp/email" : "https://api.resend.com/emails", {
+      method: "POST", headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(10_000),
+    });
+    const result: unknown = await response.json().catch(() => null);
+    const data = result && typeof result === "object" ? result as Record<string, unknown> : {};
+    // A duplicate-key error can mean an earlier request was accepted, not that it failed.
+    if (response.status >= 500 || response.status === 408 || response.status === 409 || data.code === "duplicate_parameter") return unconfirmed;
+    if (!response.ok) return { status: "failed", error: response.status === 429
+      ? "The email provider is temporarily limiting requests. Your reply is saved in history."
+      : "The email provider rejected the reply. Check the sender configuration and recipient before creating a new attempt." };
+    const id = brevo ? data.messageId : data.id;
+    if (typeof id !== "string" || !id || id.length > 256 || /[\x00-\x1f\x7f]/.test(id)) return unconfirmed;
+    return { status: "sent", providerMessageId: id };
+  } catch {
+    return unconfirmed;
+  }
 }

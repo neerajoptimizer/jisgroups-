@@ -69,6 +69,8 @@ async function startApi(mode) {
       NODE_ENV: mode,
       PORT: "0",
       JIS_ADMIN_LOCAL_ROOT: root,
+      ADMIN_REPLY_SEND_IN_PREVIEW: "",
+      ENQUIRY_DATA_DIR: join(fixture, "production-enquiries"),
       ADMIN_ALLOWED_IPS: "",
       ADMIN_GITHUB_TOKEN: "",
       ADMIN_GITHUB_REPO: "",

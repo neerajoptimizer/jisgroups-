@@ -121,6 +121,10 @@ try {
     const port = await apiPort(api);
     if (!stopping) {
       console.log("[dev] Open http://localhost:3000. Admin saves update local project files; no GitHub connection is needed.");
+      console.log("[dev] Website enquiries are saved privately in the local admin inbox. Automatic email and webhook notifications are disabled.");
+      console.log(env.ADMIN_REPLY_SEND_IN_PREVIEW === "1"
+        ? "[dev] Admin email replies are enabled when a verified sender and provider are configured."
+        : "[dev] Admin replies use saved drafts and external compose links in local preview.");
       console.log("[dev] Port 3000 must be free; the website will not silently switch ports.");
       const next = start([require.resolve("next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", "3000"], { ...env, JIS_DEV_API_PORT: port, NEXT_PUBLIC_SITE_URL: "http://localhost:3000" });
       monitor(next, "Next.js");
