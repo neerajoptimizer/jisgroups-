@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown, Clock, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { nav, site } from "@/lib/site";
-import { services } from "@/lib/services";
+import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
+import { ContactLink } from "./ContactLink";
 import { Icon } from "./Icon";
 import { WhatsAppIcon } from "./WhatsApp";
 
@@ -80,6 +81,52 @@ function MegaMenu({ menu, onNavigate }: { menu: MenuKey; onNavigate: () => void 
   );
 }
 
+/** Service pages (/services/<slug> and /services/<slug>/<city>) are landing pages with the quote form at the top. */
+function landingServiceFor(pathname: string) {
+  const slug = /^\/services\/([^/]+)(?:\/[^/]+)?\/?$/.exec(pathname)?.[1];
+  return slug ? services.find((s) => s.slug === slug) : undefined;
+}
+
+/** Compact header for service landing pages: brand, phone and a jump to the page's quote form, without the menus. */
+function LandingHeader({ service, scrolled }: { service: Service; scrolled: boolean }) {
+  return (
+    <header
+      className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow ${
+        scrolled ? "border-ink-100 shadow-lg shadow-ink-900/5" : "border-transparent"
+      }`}
+    >
+      <div className="container-x flex h-16 items-center justify-between gap-3 sm:h-18">
+        <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3" aria-label={`${site.name} — Home`}>
+          <Image src="/images/logo.png" alt={`${site.name} logo`} width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate font-display text-[15px] font-extrabold tracking-tight text-ink-900 sm:text-base">{site.name}</span>
+            <span className="mt-0.5 block truncate text-[11px] text-ink-500 sm:text-[13px]">
+              {/* Long names are cut off on screens narrower than 412px, so those get the short name. */}
+              <span className="min-[412px]:hidden">{service.name.length > 24 ? service.shortName : service.name}</span>
+              <span className="max-[412px]:hidden">{service.name}</span>
+            </span>
+          </span>
+        </Link>
+        <div className="flex shrink-0 items-center gap-6">
+          <ContactLink
+            href={site.phoneHref}
+            action="call"
+            service={service.name}
+            placement="landing-header"
+            aria-label={`Call ${site.phone}`}
+            className="hidden font-display text-[15px] font-bold whitespace-nowrap text-ink-900 transition hover:text-brand-600 sm:block"
+          >
+            {site.phone}
+          </ContactLink>
+          <ContactLink href="#quote" action="quote" service={service.name} placement="landing-header" className="btn-primary px-3.5 py-2 text-[13px] sm:px-6 sm:py-3 sm:text-sm">
+            Get a free quote
+          </ContactLink>
+        </div>
+      </div>
+    </header>
+  );
+}
+
 export function Header() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -104,6 +151,9 @@ export function Header() {
   }, [open]);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+
+  const landingService = landingServiceFor(pathname);
+  if (landingService) return <LandingHeader service={landingService} scrolled={scrolled} />;
 
   return (
     <>

@@ -154,7 +154,7 @@ export function PostList({ publishing }: { publishing: boolean }) {
                   <TableHead className="w-24 max-sm:hidden">
                     <span className="sr-only">Cover</span>
                   </TableHead>
-                  <TableHead>Post</TableHead>
+                  <TableHead className="w-full">Post</TableHead>
                   <TableHead className="max-md:hidden">Status</TableHead>
                   <TableHead className="max-lg:hidden">Date</TableHead>
                   <TableHead className="text-right">
@@ -168,7 +168,7 @@ export function PostList({ publishing }: { publishing: boolean }) {
                     <TableCell className="max-sm:hidden">
                       {p.image ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={imageSrc(p.image)} alt="" loading="lazy" className="aspect-[16/10] w-20 rounded-md bg-muted object-cover" />
+                        <img src={imageSrc(p.image)} alt="" loading="lazy" className="aspect-[16/10] w-20 max-w-none rounded-md bg-muted object-cover" />
                       ) : (
                         <div className="aspect-[16/10] w-20 rounded-md bg-muted" />
                       )}

@@ -102,7 +102,7 @@ export function ActivityPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Change</TableHead>
+                  <TableHead className="w-full">Change</TableHead>
                   <TableHead className="max-md:hidden">By</TableHead>
                   <TableHead>When</TableHead>
                   <TableHead className="text-right">{storage === "local" ? "Local save" : "Version"}</TableHead>
