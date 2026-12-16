@@ -60,9 +60,11 @@ try {
   const challenge = await response.json();
   assert.equal(challenge.provider, "math");
   assert.equal(typeof challenge.token, "string");
-  const numbers = challenge.question.match(/\d+/g).map(Number);
-  const answer = challenge.question.includes("+") ? numbers[0] + numbers[1] : numbers[0] - numbers[1];
-  assert.equal((await post({ captchaToken: challenge.token, captchaAnswer: String(answer) })).status, 400);
+  // The form needs no captcha: name + phone + city passes validation and reaches delivery, which is
+  // disabled here (502), so nothing is sent. A missing field is still rejected.
+  const lead = { name: "Smoke Test", phone: "+91 98765 43210", city: "Noida" };
+  assert.equal((await post(lead)).status, 502);
+  assert.equal((await post({ ...lead, city: "" })).status, 400);
   assert.equal((await post("{")).status, 400);
   assert.equal((await post("null")).status, 400);
   assert.equal((await post("[]")).status, 400);

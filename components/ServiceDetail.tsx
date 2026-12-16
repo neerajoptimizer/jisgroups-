@@ -1,11 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, MapPin, Phone } from "lucide-react";
-import { EnquiryForm } from "./EnquiryForm";
 import { Icon } from "./Icon";
 import { JsonLd } from "./JsonLd";
 import { WhatsAppIcon } from "./WhatsApp";
-import { CityPills, ClientMarquee, CtaBand, Faq, PageHero, SectionHeading, TrustPoints } from "./sections";
+import { CityPills, ClientMarquee, CtaBand, Faq, HeroQuoteCard, PageHero, SectionHeading, TrustPoints } from "./sections";
 import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { cities, nearbyCities, type City } from "@/lib/locations";
@@ -51,9 +50,17 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
         }
         crumbs={crumbs}
         image={service.image}
+        aside={
+          <HeroQuoteCard
+            title={`Get a quote for ${service.shortName.toLowerCase()}${where}`}
+            source={`service-${service.slug}${city ? `-${city.slug}` : ""}`}
+            defaultService={service.name}
+            defaultCity={city?.name}
+          />
+        }
       />
 
-      {/* Overview + sticky form */}
+      {/* Overview */}
       <section className="section">
         <div className="container-x grid gap-12 lg:grid-cols-12">
           <div className="lg:col-span-7">
@@ -85,20 +92,13 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
                 </ul>
               </div>
             )}
-
-            <div className="relative mt-10 aspect-[16/9] overflow-hidden rounded-3xl">
-              <Image src={service.image} alt={`${service.name}${where} — JIS staff on duty`} fill sizes="(min-width:1024px) 58vw, 100vw" className="object-cover" />
-            </div>
           </div>
 
           <aside className="lg:col-span-5">
-            <div className="sticky top-28 rounded-3xl border border-ink-100 bg-white p-6 shadow-2xl shadow-ink-900/10 sm:p-8">
-              <p className="font-display text-2xl font-bold">
-                Get a quote for {service.shortName.toLowerCase()}
-                {where}
-              </p>
-              <p className="mt-1 mb-6 text-sm text-ink-500">Response in 24 hours · No placement fee</p>
-              <EnquiryForm source={`service-${service.slug}${city ? `-${city.slug}` : ""}`} defaultService={service.name} defaultCity={city?.name} compact />
+            <div className="sticky top-28">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-3xl">
+                <Image src={service.image} alt={`${service.name}${where} — JIS staff on duty`} fill sizes="(min-width:1024px) 40vw, 100vw" className="object-cover" />
+              </div>
               <a href={site.phoneHref} className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-ink-50 py-3 text-sm font-semibold text-ink-900">
                 <Phone className="h-4 w-4 text-brand-600" /> Prefer to talk? {site.phone}
               </a>

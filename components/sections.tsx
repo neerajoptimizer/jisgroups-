@@ -16,6 +16,7 @@ import { banners, clients, site, stats, steps, testimonials, whyChoose } from "@
 import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { breadcrumbSchema, faqSchema } from "@/lib/seo";
+import { EnquiryForm } from "./EnquiryForm";
 import { Icon } from "./Icon";
 import { JsonLd } from "./JsonLd";
 import { TrustStrip } from "./TrustBadges";
@@ -56,6 +57,7 @@ export function PageHero({
   image = "/images/gallery/jis-team.jpg",
   eyebrow,
   children,
+  aside,
 }: {
   title: string;
   subtitle?: string;
@@ -63,31 +65,61 @@ export function PageHero({
   image?: string;
   eyebrow?: string;
   children?: React.ReactNode;
+  /** Shown beside the title on desktop and straight after it on mobile, e.g. an enquiry form. */
+  aside?: React.ReactNode;
 }) {
+  const cta =
+    children ??
+    (aside ? null : (
+      <div className="mt-8 flex flex-wrap gap-3">
+        <Link href="/get-a-quote" className="btn-primary">
+          Get a Free Quote <ArrowRight className="h-4 w-4" />
+        </Link>
+        <a href={site.phoneHref} className="btn-ghost">
+          <Phone className="h-4 w-4" /> {site.phone}
+        </a>
+      </div>
+    ));
+
   return (
     <section className="relative isolate overflow-hidden bg-ink-950">
       <Image src={image} alt="" fill priority sizes="100vw" className="-z-10 object-cover opacity-25" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink-950 via-ink-950/90 to-brand-800/60" />
-      <div className="container-x py-16 sm:py-20 lg:py-24">
-        <Breadcrumbs items={crumbs} light />
-        {eyebrow && <p className="eyebrow mt-8 text-brand-500">{eyebrow}</p>}
-        <h1 className={`${eyebrow ? "mt-3" : "mt-8"} max-w-4xl text-4xl leading-tight font-extrabold text-white sm:text-5xl lg:text-6xl`}>
-          {title}
-        </h1>
-        {subtitle && <p className="mt-5 max-w-3xl text-lg leading-relaxed text-white/75">{subtitle}</p>}
-        {children ?? (
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/get-a-quote" className="btn-primary">
-              Get a Free Quote <ArrowRight className="h-4 w-4" />
-            </Link>
-            <a href={site.phoneHref} className="btn-ghost">
-              <Phone className="h-4 w-4" /> {site.phone}
-            </a>
-          </div>
-        )}
-        <TrustStrip light className="mt-8 border-t border-white/10 pt-6" />
+      <div className={aside ? "container-x grid gap-x-12 gap-y-8 py-10 sm:py-14 lg:grid-cols-12 lg:py-16" : "container-x py-16 sm:py-20 lg:py-24"}>
+        <div className={aside ? "lg:col-span-7 lg:self-end" : ""}>
+          <Breadcrumbs items={crumbs} light />
+          {eyebrow && <p className={`eyebrow text-brand-500 ${aside ? "mt-6" : "mt-8"}`}>{eyebrow}</p>}
+          <h1
+            className={`${eyebrow ? "mt-3" : aside ? "mt-6" : "mt-8"} max-w-4xl leading-tight font-extrabold text-white ${
+              aside ? "text-3xl sm:text-4xl xl:text-5xl" : "text-4xl sm:text-5xl lg:text-6xl"
+            }`}
+          >
+            {title}
+          </h1>
+          {subtitle && <p className={`max-w-3xl leading-relaxed text-white/75 ${aside ? "mt-4 sm:text-lg" : "mt-5 text-lg"}`}>{subtitle}</p>}
+        </div>
+        {aside && <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center">{aside}</div>}
+        <div className={aside ? "lg:col-span-7 lg:self-start" : ""}>
+          {cta}
+          <TrustStrip light className={`border-t border-white/10 pt-6 ${aside ? "" : "mt-8"}`} />
+        </div>
       </div>
     </section>
+  );
+}
+
+/** White enquiry card for the `aside` slot of PageHero, so the form is in the first view. */
+export function HeroQuoteCard({
+  title,
+  note = "Response in 24 hours · No placement fee",
+  ...form
+}: { title: string; note?: string } & React.ComponentProps<typeof EnquiryForm>) {
+  return (
+    <div id="quote" className="scroll-mt-28 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 sm:p-8">
+      <p className="font-display text-2xl font-bold text-ink-900">{title}</p>
+      <p className="mt-1 mb-6 text-sm text-ink-500">{note}</p>
+      <EnquiryForm {...form} />
+    </div>
   );
 }
 

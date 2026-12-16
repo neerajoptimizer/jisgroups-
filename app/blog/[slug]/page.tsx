@@ -76,7 +76,7 @@ export default async function PostPage({ params }: Props) {
               <div className="rounded-3xl border border-ink-100 p-6 shadow-xl shadow-ink-900/5">
                 <p className="font-display text-xl font-bold">Get a free proposal</p>
                 <p className="mt-1 mb-5 text-sm text-ink-500">Response within 24 hours</p>
-                <EnquiryForm source={`blog-${post.slug}`} compact />
+                <EnquiryForm source={`blog-${post.slug}`} />
               </div>
               <div className="rounded-3xl bg-ink-50 p-6">
                 <p className="font-bold">Related services</p>

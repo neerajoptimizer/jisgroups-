@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
-import { EnquiryForm } from "@/components/EnquiryForm";
 import { Icon } from "@/components/Icon";
-import { ClientMarquee, CtaBand, PageHero, SectionHeading, ServiceCard, WhyChoose } from "@/components/sections";
+import { ClientMarquee, CtaBand, HeroQuoteCard, PageHero, SectionHeading, ServiceCard, WhyChoose } from "@/components/sections";
 import { getIndustry, industries } from "@/lib/industries";
 import { getService } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
@@ -43,17 +42,20 @@ export default async function IndustryPage({ params }: Props) {
           { name: "Industries", path: "/industries" },
           { name: industry.name, path: `/industries/${industry.slug}` },
         ]}
+        aside={<HeroQuoteCard title="Talk to an industry specialist" note="Proposal within 24 hours" source={`industry-${industry.slug}`} />}
       />
 
       <section className="section">
         <div className="container-x grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-5">
             <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-ink-900 text-white">
               <Icon name={industry.icon} className="h-8 w-8" />
             </span>
             <h2 className="h2 mt-6">How JIS supports {industry.name.toLowerCase()}</h2>
             <p className="lead mt-5">{industry.intro}</p>
-            <div className="mt-10 grid gap-6 md:grid-cols-2">
+          </div>
+          <div className="lg:col-span-7">
+            <div className="grid gap-6 md:grid-cols-2">
               <div className="rounded-2xl bg-ink-50 p-6">
                 <h3 className="flex items-center gap-2 font-bold">
                   <AlertTriangle className="h-5 w-5 text-brand-600" aria-hidden="true" /> Common challenges
@@ -76,13 +78,6 @@ export default async function IndustryPage({ params }: Props) {
               </div>
             </div>
           </div>
-          <aside className="lg:col-span-5">
-            <div className="sticky top-28 rounded-3xl border border-ink-100 p-6 shadow-2xl shadow-ink-900/10 sm:p-8">
-              <p className="font-display text-2xl font-bold">Talk to an industry specialist</p>
-              <p className="mt-1 mb-6 text-sm text-ink-500">Proposal within 24 hours</p>
-              <EnquiryForm source={`industry-${industry.slug}`} compact />
-            </div>
-          </aside>
         </div>
       </section>
 

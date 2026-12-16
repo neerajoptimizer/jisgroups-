@@ -91,7 +91,7 @@ export default function HomePage() {
             <div className="rounded-3xl border border-white/10 bg-ink-800/90 p-6 shadow-2xl backdrop-blur sm:p-8">
               <p className="font-display text-2xl font-bold text-white">Request a Proposal</p>
               <p className="mt-1 mb-6 text-sm text-white/60">Response in 24 hrs · Free site assessment</p>
-              <EnquiryForm variant="dark" source="home-hero" compact />
+              <EnquiryForm variant="dark" source="home-hero" />
             </div>
           </div>
         </div>
