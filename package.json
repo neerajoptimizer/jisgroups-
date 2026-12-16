@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node hosting/node/dev.mjs",
-    "build": "next build",
+    "build": "next build && node scripts/flatten-export-segments.mjs",
     "build:api": "tsc -p hosting/node/tsconfig.json",
     "test:api": "node hosting/node/smoke.mjs && npm run test:admin:local && npm run test:enquiries",
     "test:admin:local": "node hosting/node/local-admin-smoke.mjs",
