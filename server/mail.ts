@@ -14,11 +14,15 @@ export const ownerInbox = (env: Env) =>
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const LABELS: Record<string, string> = {
+  company: "Company name",
   name: "Name",
   phone: "Phone",
+  email: "Work email",
   city: "City / Location",
+  staffRequired: "Staff required",
   service: "Service",
   message: "Message",
+  source: "Form source",
   page: "Submitted from",
 };
 

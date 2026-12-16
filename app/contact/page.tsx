@@ -6,8 +6,8 @@ import { WhatsAppIcon } from "@/components/WhatsApp";
 import { buildMetadata } from "@/lib/seo";
 
 export const metadata = buildMetadata({
-  title: "Contact Us — Call +91 72101 06050",
-  description: `Contact JIS Group, ${site.address.full}. Call or WhatsApp ${site.phone}, or email ${site.emails[0]} for security, housekeeping and facility management services.`,
+  title: `Contact Us — Call ${site.phone}`,
+  description: `Contact ${site.name}, ${site.address.full}. Call or WhatsApp ${site.phone}, or email ${site.emails[0]} for security, housekeeping and facility management services.`,
   path: "/contact",
 });
 
@@ -85,7 +85,7 @@ export default function ContactPage() {
 
       <Faq
         faqs={[
-          { q: "How soon will you respond to my enquiry?", a: "Our business team responds within 24 hours with a tailored proposal. For urgent requirements, call us directly on +91 72101 06050." },
+          { q: "How soon will you respond to my enquiry?", a: `Our business team responds within 24 hours with a tailored proposal. For urgent requirements, call us directly on ${site.phone}.` },
           { q: "Do you offer a free site visit?", a: "Yes. For security and facility management contracts we offer a free site assessment before finalising the proposal." },
         ]}
       />

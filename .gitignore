@@ -6,6 +6,8 @@ build
 next-env.d.ts
 .env*.local
 .env
+/admin-login.local.txt
+/.jis-admin/
 .DS_Store
 
 .wrangler

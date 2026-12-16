@@ -2,6 +2,7 @@ import type { City } from "./locations";
 import { cities } from "./locations";
 import type { Service } from "./services";
 import { services } from "./services";
+import { site } from "./site";
 
 const idx = (city: City, service?: Service) =>
   cities.findIndex((c) => c.slug === city.slug) + (service ? services.findIndex((s) => s.slug === service.slug) : 0);
@@ -73,7 +74,7 @@ export function cityFaqs(city: City) {
     },
     {
       q: `How do I get a quotation for ${city.name}?`,
-      a: `Fill in the enquiry form on this page or call +91 72101 06050. Our team will share a customised proposal within 24 hours.`,
+      a: `Fill in the enquiry form on this page or call ${site.phone}. Our team will share a customised proposal within 24 hours.`,
     },
   ];
 }

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, MapPin, Phone } from "lucide-react";
 import { Icon } from "./Icon";
 import { JsonLd } from "./JsonLd";
+import { EnquiryForm } from "./EnquiryForm";
 import { WhatsAppIcon } from "./WhatsApp";
+import { ContactLink } from "./ContactLink";
 import { CityPills, ClientMarquee, CtaBand, Faq, HeroQuoteCard, PageHero, SectionHeading, TrustPoints } from "./sections";
 import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
@@ -11,12 +13,14 @@ import { cities, nearbyCities, type City } from "@/lib/locations";
 import { serviceCityFaqs, serviceCityIntro } from "@/lib/local";
 import { serviceSchema } from "@/lib/seo";
 import { site } from "@/lib/site";
+import { getLandingPage } from "@/lib/landing-pages";
 
 export function ServiceDetail({ service, city }: { service: Service; city?: City }) {
+  const content = city ? undefined : getLandingPage(service.slug);
   const where = city ? ` in ${city.name}` : "";
   const path = city ? `/services/${service.slug}/${city.slug}` : `/services/${service.slug}`;
   const intro = city ? serviceCityIntro(service, city) : service.intro;
-  const faqs = city ? serviceCityFaqs(service, city) : service.faqs;
+  const faqs = city ? serviceCityFaqs(service, city) : content?.faqs ?? service.faqs;
   const relatedIndustries = industries.filter((i) => i.services.includes(service.slug));
   const otherServices = services.filter((s) => s.slug !== service.slug);
   const crumbs = city
@@ -41,24 +45,44 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
         })}
       />
       <PageHero
-        eyebrow={city ? `${city.name}, ${city.state}` : "Our Services"}
-        title={`${service.name}${where}`}
+        eyebrow={city ? `${city.name}, ${city.state}` : content ? "For companies in Delhi NCR" : "Our Services"}
+        title={content ? `${content.highlight} ${content.headlineRest}` : `${service.name}${where}`}
         subtitle={
           city
             ? `Verified, trained and supervised ${service.shortName.toLowerCase()} for offices, industries and institutions across ${city.name}. Proposal within 24 hours.`
-            : service.summary
+            : content?.intro ?? service.summary
         }
         crumbs={crumbs}
         image={service.image}
         aside={
           <HeroQuoteCard
-            title={`Get a quote for ${service.shortName.toLowerCase()}${where}`}
+            title={content?.formTitle ?? `Get a quote for ${service.shortName.toLowerCase()}${where}`}
             source={`service-${service.slug}${city ? `-${city.slug}` : ""}`}
             defaultService={service.name}
             defaultCity={city?.name}
+            businessQuote={!!content}
+            staffLabel={content?.staffLabel}
           />
         }
-      />
+      >
+        {content && (
+          <div className="mb-8">
+            <ul className="space-y-3">
+              {content.bullets.map((bullet) => (
+                <li key={bullet} className="flex items-start gap-2 text-sm font-medium text-white sm:text-base">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-500" aria-hidden="true" />
+                  {bullet}
+                </li>
+              ))}
+            </ul>
+            <ContactLink action="call" service={service.name} placement="service-hero" href={site.phoneHref} className="btn-ghost mt-6">
+              <Phone className="h-4 w-4" aria-hidden="true" /> Call {site.phone}
+            </ContactLink>
+          </div>
+        )}
+      </PageHero>
+
+      {content && <ClientMarquee title={content.trustTitle} />}
 
       {/* Overview */}
       <section className="section">
@@ -211,8 +235,23 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
         </div>
       </section>
 
-      <ClientMarquee title="Organisations that trust JIS" />
-      <Faq faqs={faqs} title={`${service.shortName}${where}: FAQs`} />
+      {content ? (content.photos.length > 0 && (
+        <section className="section bg-ink-950">
+          <div className="container-x">
+            <SectionHeading eyebrow="Gallery" title="Real JIS teams on real client sites" light text="Uniformed, trained and on duty at client workplaces." />
+            <div className="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {content.photos.map((photo) => (
+                <div key={photo.src} className="relative aspect-[4/5] overflow-hidden rounded-2xl">
+                  <Image src={photo.src} alt={photo.alt} fill sizes="(min-width:1024px) 25vw, 50vw" className="object-cover transition duration-500 hover:scale-105" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )) : (
+        <ClientMarquee title="Organisations that trust JIS" />
+      )}
+      <Faq faqs={faqs} title={content?.faqTitle ?? `${service.shortName}${where}: FAQs`} />
 
       {!city && (
         <section className="section">
@@ -230,7 +269,23 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
         </section>
       )}
 
-      <CtaBand title={`Need ${service.shortName.toLowerCase()}${where}?`} />
+      {content ? (
+        <section id="final-quote" className="section scroll-mt-28 bg-brand-600">
+          <div className="container-x max-w-3xl">
+            <h2 className="h2 text-white">{content.finalTitle}</h2>
+            <p className="mt-3 mb-8 text-white/85">Proposal in 24 hours · Free site assessment</p>
+            <EnquiryForm
+              variant="red"
+              businessQuote
+              staffLabel={content.staffLabel}
+              defaultService={service.name}
+              source={`service-${service.slug}-quote`}
+            />
+          </div>
+        </section>
+      ) : (
+        <CtaBand title={`Need ${service.shortName.toLowerCase()}${where}?`} />
+      )}
     </>
   );
 }

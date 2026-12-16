@@ -2,6 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { isIP } from "node:net";
 import { onRequestGet } from "../../functions/api/captcha";
 import { onRequestPost } from "../../functions/api/enquiry";
+import { adminBodyLimit, onAdminRequest } from "../../server/admin";
+import { createLocalContentStore } from "../../server/local-content-store";
 import { json, type Env } from "../../server/env";
 
 const MAX_BODY_BYTES = 20_000;
@@ -14,8 +16,15 @@ if ((process.env.CAPTCHA_SECRET || "").length < 32) {
 const names = [
   "RECAPTCHA_SITE_KEY", "RECAPTCHA_SECRET_KEY", "CAPTCHA_SECRET", "ENQUIRY_TO_EMAIL",
   "EMAIL_FROM", "BREVO_API_KEY", "RESEND_API_KEY", "FORMSUBMIT_DISABLED", "ENQUIRY_WEBHOOK_URL",
+  "ADMIN_USERS", "ADMIN_SESSION_SECRET", "ADMIN_ALLOWED_IPS",
+  "ADMIN_GITHUB_TOKEN", "ADMIN_GITHUB_REPO", "ADMIN_GITHUB_BRANCH", "ADMIN_GITHUB_API",
 ] as const;
 const env: Env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+// Only the development launcher enables filesystem editing, always scoped to its project root.
+// Production continues to use the GitHub store and ignores this development-only flag.
+const localStore = process.env.NODE_ENV === "development" && process.env.JIS_ADMIN_LOCAL_ROOT
+  ? createLocalContentStore(process.env.JIS_ADMIN_LOCAL_ROOT)
+  : undefined;
 
 // Existing shared handlers use fetch. Bound each external request without changing them.
 const nativeFetch = globalThis.fetch;
@@ -41,14 +50,14 @@ function clientIp(req: IncomingMessage): string {
   return peer;
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
-  if (Number(req.headers["content-length"] || 0) > MAX_BODY_BYTES) throw new BodyTooLarge();
+async function readBody(req: IncomingMessage, limit: number): Promise<string> {
+  if (Number(req.headers["content-length"] || 0) > limit) throw new BodyTooLarge();
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => {
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > limit) {
         chunks.length = 0;
         reject(new BodyTooLarge());
       } else {
@@ -74,15 +83,19 @@ async function send(res: ServerResponse, response: Response) {
 
 const server = createServer(async (req, res) => {
   try {
-    const path = new URL(req.url || "/", "http://127.0.0.1").pathname.replace(/\/$/, "");
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const path = url.pathname.replace(/\/$/, "");
     const method = req.method || "GET";
-    if (!["/healthz", "/api/captcha", "/api/enquiry"].includes(path)) {
+    // Admin dashboard API: its handler checks routes and methods itself. GitHub commits can take a while.
+    const admin = path.startsWith("/api/admin/");
+    if (admin) req.setTimeout(90_000);
+    if (!admin && !["/healthz", "/api/captcha", "/api/enquiry"].includes(path)) {
       req.resume();
       await send(res, json({ error: "Not found." }, 404));
       return;
     }
     const expectedMethod = path === "/api/enquiry" ? "POST" : "GET";
-    if (method !== expectedMethod) {
+    if (!admin && method !== expectedMethod) {
       req.resume();
       await send(res, json({ error: "Method not allowed." }, 405, { Allow: expectedMethod }));
       return;
@@ -93,12 +106,12 @@ const server = createServer(async (req, res) => {
       return;
     }
     const headers = new Headers();
-    for (const name of ["origin", "content-type"]) {
+    for (const name of admin ? ["origin", "content-type", "cookie"] : ["origin", "content-type"]) {
       const value = req.headers[name];
       if (typeof value === "string") headers.set(name, value);
     }
     headers.set("cf-connecting-ip", clientIp(req));
-    const body = method === "POST" ? await readBody(req) : undefined;
+    const body = method === "POST" ? await readBody(req, admin ? adminBodyLimit(path) : MAX_BODY_BYTES) : undefined;
     if (body !== undefined) {
       try {
         const value: unknown = JSON.parse(body);
@@ -109,10 +122,12 @@ const server = createServer(async (req, res) => {
       }
     }
     if (method !== "POST") req.resume();
-    const request = new Request(`http://127.0.0.1${path}`, { method, headers, body });
-    const response = path === "/api/captcha"
-      ? await onRequestGet({ request, env })
-      : await onRequestPost({ request, env });
+    const request = new Request(`http://127.0.0.1${path}${admin ? url.search : ""}`, { method, headers, body });
+    const response = admin
+      ? await onAdminRequest({ request, env, ip: clientIp(req), store: localStore })
+      : path === "/api/captcha"
+        ? await onRequestGet({ request, env })
+        : await onRequestPost({ request, env });
     await send(res, response);
   } catch (error) {
     if (error instanceof BodyTooLarge) {

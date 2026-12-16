@@ -1,5 +1,5 @@
 <?php
-// POST /api/enquiry — validate the short lead form (name, phone, location, optional message; service is hidden on service pages)
+// POST /api/enquiry — validate short lead forms and six-field business quote forms
 // and email it to the business. No captcha: the origin check, honeypot and rate limit hold off spam.
 require __DIR__ . '/_lib.php';
 
@@ -29,12 +29,17 @@ $hits[] = time();
 @file_put_contents($rl, json_encode(array_values($hits)));
 if (count($hits) > 8) json_out(['error' => 'Too many requests. Please call us directly.'], 429);
 
-$fields = ['name', 'phone', 'city', 'service', 'message', 'source', 'page'];
+$fields = ['name', 'phone', 'city', 'company', 'email', 'staffRequired', 'service', 'message', 'source', 'page', 'formType'];
 $required = ['name', 'phone', 'city'];
 $d = [];
 foreach ($fields as $f) $d[$f] = $clean($body[$f] ?? '', $f === 'message' ? 2000 : 200);
 foreach ($required as $f) if ($d[$f] === '') json_out(['error' => 'Please fill in all required fields.'], 400);
+if ($d['formType'] === 'business-quote') {
+    foreach (['company', 'email', 'staffRequired'] as $f) if ($d[$f] === '') json_out(['error' => 'Please fill in all required fields.'], 400);
+}
 if (!preg_match('/^[0-9+\-\s()]{8,16}$/', $d['phone'])) json_out(['error' => 'Please enter a valid phone number.'], 400);
+if ($d['email'] !== '' && !preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $d['email'])) json_out(['error' => 'Please enter a valid work email.'], 400);
+if ($d['staffRequired'] !== '' && !in_array($d['staffRequired'], ['1-5', '6-10', '11-25', '26-50', '51+'], true)) json_out(['error' => 'Please select the number of staff required.'], 400);
 
 // ---- Emails ----
 $e = fn($s) => htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
@@ -54,7 +59,7 @@ $table = function (array $rows) use ($e) {
     foreach ($rows as $k => $v) $h .= '<tr><td style="padding:9px 12px;border:1px solid #ececee;background:#fafafa;width:38%;font-weight:bold;vertical-align:top">' . $e($k) . '</td><td style="padding:9px 12px;border:1px solid #ececee;white-space:pre-wrap">' . $e($v) . '</td></tr>';
     return $h . '</table>';
 };
-$labels = ['name' => 'Name', 'phone' => 'Phone', 'city' => 'City / Location', 'service' => 'Service', 'message' => 'Message', 'page' => 'Submitted from'];
+$labels = ['company' => 'Company name', 'name' => 'Name', 'phone' => 'Phone', 'email' => 'Work email', 'city' => 'City / Location', 'staffRequired' => 'Staff required', 'service' => 'Service', 'message' => 'Message', 'source' => 'Form source', 'page' => 'Submitted from'];
 $rows = [];
 foreach ($labels as $k => $l) if ($d[$k] !== '') $rows[$l] = $d[$k];
 

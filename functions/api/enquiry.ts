@@ -1,10 +1,12 @@
-import { json, type Ctx } from "../../server/env";
+import { isAllowedOrigin, json, type Ctx } from "../../server/env";
 import { deliverEnquiry, type Data } from "../../server/mail";
 
-// The form asks for name, phone and location (message optional); `service` is filled in silently on service pages.
+// Existing short forms and six-field business quote forms share this endpoint.
 // No captcha: spam is held off by the origin check, the honeypot and the per-IP rate limit.
 const REQUIRED = ["name", "phone", "city"] as const;
-const FIELDS = [...REQUIRED, "service", "message", "source", "page"] as const;
+const BUSINESS_REQUIRED = ["company", "email", "staffRequired"] as const;
+const STAFF_OPTIONS = new Set(["1-5", "6-10", "11-25", "26-50", "51+"]);
+const FIELDS = [...REQUIRED, ...BUSINESS_REQUIRED, "service", "message", "source", "page", "formType"] as const;
 
 const clean = (v: unknown, max = 2000) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -20,23 +22,16 @@ function limited(ip: string) {
   return ++h.n > 8;
 }
 
-const ALLOWED_HOSTS = new Set(["www.jisgroup.in", "jisgroup.in", "localhost:3000", "localhost:3100", "localhost:8788"]);
-
 export const onRequestPost = async ({ request, env }: Ctx) => {
   // Only accept submissions made from this website, and reject oversized payloads.
   const origin = request.headers.get("origin");
-  if (origin) {
-    let host = "";
-    try {
-      host = new URL(origin).host;
-    } catch {}
-    if (!ALLOWED_HOSTS.has(host) && !host.endsWith(".pages.dev")) return json({ error: "Forbidden." }, 403);
-  }
+  if (origin && !isAllowedOrigin(origin)) return json({ error: "Forbidden." }, 403);
   if (Number(request.headers.get("content-length") || 0) > 20_000) return json({ error: "Request too large." }, 413);
 
   let body: Record<string, unknown>;
   try {
     body = await request.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "Invalid request." }, 400);
   } catch {
     return json({ error: "Invalid request." }, 400);
   }
@@ -51,7 +46,13 @@ export const onRequestPost = async ({ request, env }: Ctx) => {
   for (const f of FIELDS) data[f] = clean(body[f], f === "message" ? 2000 : 200);
 
   if (REQUIRED.some((f) => !data[f])) return json({ error: "Please fill in all required fields." }, 400);
+  if (data.formType === "business-quote" && BUSINESS_REQUIRED.some((f) => !data[f]))
+    return json({ error: "Please fill in all required fields." }, 400);
   if (!/^[0-9+\-\s()]{8,16}$/.test(data.phone || "")) return json({ error: "Please enter a valid phone number." }, 400);
+  if (data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
+    return json({ error: "Please enter a valid work email." }, 400);
+  if (data.staffRequired && !STAFF_OPTIONS.has(data.staffRequired))
+    return json({ error: "Please select the number of staff required." }, 400);
 
   const deliveries: Promise<unknown>[] = [deliverEnquiry(env, data)];
   // Optional extra channel: forward the enquiry as JSON (Google Sheets, Zapier, CRM).

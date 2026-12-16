@@ -3,19 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "node hosting/node/dev.mjs",
     "build": "next build",
     "build:api": "tsc -p hosting/node/tsconfig.json",
-    "test:api": "node hosting/node/smoke.mjs",
+    "test:api": "node hosting/node/smoke.mjs && npm run test:admin:local",
+    "test:admin:local": "node hosting/node/local-admin-smoke.mjs",
     "test:deploy": "python3 hosting/node/test-deploy.py",
+    "admin:user": "node hosting/node/admin-user.mjs",
     "start": "next start",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@uiw/react-md-editor": "^4.2.7",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "lucide-react": "^1.53.0",
+    "marked": "^18.4.2",
     "next": "^16.4.6",
+    "radix-ui": "^1.8.4",
     "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "shadcn": "^4.24.1",
+    "tw-animate-css": "^1.5.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",

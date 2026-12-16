@@ -7,9 +7,16 @@ Next.js 16 (App Router) + Tailwind CSS 4 + TypeScript website for **JIS Business
 ```bash
 npm install
 cp .env.example .env.local   # set NEXT_PUBLIC_SITE_URL and an enquiry delivery option
-npm run dev                  # http://localhost:3000
+npm run dev                  # website + Node API at http://localhost:3000
 npm run build               # static production files in out/
 ```
+
+The development command compiles and starts the Node API on a private loopback port, then proxies
+`/api/admin/*`, `/api/captcha` and `/api/enquiry` through Next.js. Port 3000 must be free; use
+`http://localhost:3000` so the existing origin checks and secure session cookie work. Admin sign-in
+still requires your configured account and session secret; see [local admin setup](hosting/node/README.md#local-development).
+The local dashboard saves directly to this checkout's content and image files, without GitHub credentials.
+Restart the command after changing server code or environment values. Production builds remain static exports.
 
 ## Pages (≈320, all statically generated)
 
@@ -22,6 +29,7 @@ npm run build               # static production files in out/
 | `/industries`, `/industries/[industry]` | 7 industry pages |
 | `/locations`, `/locations/[city]` | 40 city hub pages across all regions |
 | `/blog`, `/blog/[slug]` | Guides for admin & facility managers |
+| `/admin` | Role-based dashboard for blog posts, site settings and shared content; requires the Node API |
 | `/privacy-policy`, `/terms`, 404 | Legal & error pages |
 
 ## SEO built in
@@ -34,30 +42,60 @@ npm run build               # static production files in out/
 
 ## Editing content
 
-All copy lives in `lib/`:
+Editable content is split between the dashboard's files and service/location definitions:
 
-- `lib/site.ts` — company info, phone, emails, address, clients, gallery, testimonials, stats
+- `content/settings.json` — business/contact details, SEO, social links, page title overrides, registrations, clients, gallery, testimonials, banners and homepage highlights; editable in `/admin`
+- `lib/site.ts` — reads these settings for the public website and enquiry emails; navigation remains defined here
+- `lib/settings-schema.ts` — shared settings validation used by the build and admin forms/API
 - `lib/services.ts` — services, roles, benefits, process, FAQs
 - `lib/industries.ts` — industries
 - `lib/locations.ts` — cities (add a city here → its city page + 6 service pages + sitemap entries are generated automatically)
-- `lib/blog.ts` — blog articles
+- `content/blog/*.md` — blog articles, written in the `/admin` dashboard (see below) or by hand; `lib/blog.ts` loads them
 - `lib/local.ts` — templates for city-specific copy
+
+## Admin dashboard
+
+Sign in at `/admin` with an account configured on the Node API server. An **editor** can create, edit,
+publish and delete blog posts. An **admin** can also edit the shared site settings and content listed
+above and view recent content activity. Accounts and their roles are managed in the server environment,
+not in the dashboard; optional authenticator-app two-step sign-in is available.
+
+The Markdown post editor has a live preview that matches the website. Images can be uploaded, pasted
+or dropped into the editor; they are resized in the browser. **Save draft** stores a post without showing
+it publicly; **Publish** makes it public in the local preview, or after deployment on the production site.
+
+With `npm run dev`, saving writes `content/blog/<slug>.md`, `content/settings.json` and uploaded images
+directly to this checkout. Drafts stay out of the public blog; publishing makes the post available in the
+local preview. Local changes survive a restart, and `.jis-admin/` holds the ignored local activity data.
+No GitHub credentials or deployment are needed for this mode. Review these working-tree changes before
+committing them through the usual workflow.
+
+On the production Node service, saving commits the same content files and images to `main` through the
+GitHub API. The configured GitHub Actions workflow then builds and deploys the site, and the dashboard shows when the saved commit
+is live. Settings are validated at build time. Both posts and settings require a successful rebuild and
+deployment before visitors see the change; saving does not modify the running static HTML directly.
+A post's web address is fixed after its first save. Production saves remain in Git history; local edits
+enter Git history when you commit them.
+
+Setup, role-specific account commands, optional 2FA and migration from the former blog-only accounts:
+[Node admin setup](hosting/node/README.md#admin-dashboard). The PHP and Cloudflare adapters currently
+provide enquiry/captcha endpoints only; the dashboard requires `/api/admin/*` from the Node service.
 
 ## Enquiry forms
 
-Forms post to `/api/enquiry` (validation, honeypot, basic rate limit), then redirect to `/thank-you`.
-With `BREVO_API_KEY` or `RESEND_API_KEY` and a verified `EMAIL_FROM` set, each submission sends:
-
-1. a notification to `ENQUIRY_TO_EMAIL` (defaults to the site's Gmail address), with Reply-To set to the customer;
-2. a branded confirmation to the customer (when they gave an email), with Reply-To set to you.
+Business quote forms ask for company name, your name, phone, work email, city and staff required.
+Other enquiry forms retain name, phone and city / location, plus an optional message; on service pages
+the service is sent automatically. They post to `/api/enquiry` (validation, honeypot, basic rate limit), then redirect
+to `/thank-you`. With `BREVO_API_KEY` or `RESEND_API_KEY` and a verified `EMAIL_FROM` set, each submission
+is emailed to `ENQUIRY_TO_EMAIL` (defaults to the site's Gmail address).
 
 `ENQUIRY_WEBHOOK_URL` can additionally forward each enquiry as JSON. Without an email API key,
 the Node and Cloudflare handlers use FormSubmit, which requires one-time inbox activation.
 
 ## Before going live
 
-- Set `NEXT_PUBLIC_SITE_URL` to the real domain and add the site to Google Search Console (`NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`), then submit `/sitemap.xml`
-- Confirm the PIN code (the old site shows both 201307 and 201309) in `lib/site.ts`
+- Set `NEXT_PUBLIC_SITE_URL` to the real domain and add the site to Google Search Console (verification in `/admin` → SEO, or the `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` fallback), then submit `/sitemap.xml`
+- Confirm the PIN code (the old site shows both 201307 and 201309) in `/admin` → Contact & location (`content/settings.json`)
 - Update the Google Business Profile with the same name, address and phone (NAP) used on the site
 
 ## Hosting on cPanel / any Apache + PHP host
@@ -68,8 +106,8 @@ endpoints (`/api/captcha`, `/api/enquiry`) replace the Cloudflare Functions and 
 
 ## Hosting on the VPS
 
-The production domain is `https://jisgroup.in`. Nginx serves `out/` and forwards the two form API routes
-to a Node service. See [hosting/node/README.md](hosting/node/README.md) for build and runtime commands.
+The production domain is `https://jisgroup.in`. Nginx serves `out/` and forwards the form and dashboard
+API routes to a Node service. See [hosting/node/README.md](hosting/node/README.md) for build and runtime commands.
 The checked-in Nginx and systemd templates use `/var/www/jis-group/current`, port 3410, and
 `/etc/jis-group.env`. Keep runtime secrets outside the checkout. `next start` does not serve this static export.
 

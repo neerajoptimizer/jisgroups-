@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Clock, Mail, Phone } from "lucide-react";
+import { ArrowRight, CheckCircle2, Clock, FileText, Phone } from "lucide-react";
 import { site } from "@/lib/site";
 import { WhatsAppIcon } from "./WhatsApp";
 
 const next = [
-  { icon: Mail, text: "A confirmation email is on its way to your inbox — check spam if you don't see it." },
+  { icon: FileText, text: "Your enquiry has been sent to our business team for review." },
   { icon: Clock, text: "Our business team will contact you within 24 hours." },
   { icon: Phone, text: "You'll receive staff profiles, cost structure and a deployment plan." },
 ];

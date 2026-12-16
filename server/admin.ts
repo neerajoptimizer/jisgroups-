@@ -1,0 +1,270 @@
+import { normalizePost, serializePost, SLUG_RE, validatePost } from "../lib/blog-format";
+import { checkSettings, SECTIONS, serializeSettings, SETTINGS_PATH, settingsImages, UPLOAD_DIRS } from "../lib/settings-schema";
+import { accounts, adminConfigured, clearedCookie, sessionCookie, sessionUser, verifyPassword, verifyTotp, type Role } from "./admin-auth";
+import { createGitHubStore, StoreError, type AdminStore, type Upload } from "./content-store";
+import { isAllowedOrigin, json, type Env } from "./env";
+
+/**
+ * /api/admin/* — the admin dashboard's API. Every route but login needs a session cookie;
+ * settings and the activity log also need the admin role (editors only manage blog posts).
+ */
+
+/** Largest request body for an admin route: saves carry compressed images. */
+export const adminBodyLimit = (path: string) => (path === "/api/admin/save" || path === "/api/admin/settings" ? 16 * 1024 * 1024 : 20_000);
+
+const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
+  "/login": { methods: ["POST"] },
+  "/logout": { methods: ["POST"] },
+  "/me": { methods: ["GET"] },
+  "/posts": { methods: ["GET"] },
+  "/post": { methods: ["GET"] },
+  "/save": { methods: ["POST"] },
+  "/delete": { methods: ["POST"] },
+  "/deployed": { methods: ["GET"] },
+  "/settings": { methods: ["GET", "POST"], role: "admin" },
+  "/activity": { methods: ["GET"], role: "admin" },
+};
+
+const UPLOAD_PATH_RE = new RegExp(`^/images/(?:${UPLOAD_DIRS.join("|")})/[a-z0-9][a-z0-9-]{0,99}\\.(webp|jpg|jpeg|png)$`);
+const MAX_IMAGES = 24;
+const MAX_IMAGE_BASE64 = 4_200_000; // ≈3 MB decoded
+const SHA_RE = /^[0-9a-f]{40}$/;
+
+/** Counts events per key in a fixed window (in memory: the API runs as one process). */
+class Limiter {
+  private hits = new Map<string, { n: number; t: number }>();
+  constructor(
+    private max: number,
+    private windowMs: number,
+  ) {}
+  count(key: string) {
+    const h = this.hits.get(key);
+    return h && Date.now() - h.t < this.windowMs ? h.n : 0;
+  }
+  add(key: string) {
+    const now = Date.now();
+    const h = this.hits.get(key);
+    if (h && now - h.t < this.windowMs) return ++h.n;
+    if (this.hits.size > 10_000) this.hits.clear();
+    this.hits.set(key, { n: 1, t: now });
+    return 1;
+  }
+  over(key: string) {
+    return this.count(key) >= this.max;
+  }
+}
+// Sign-in attempts: 10 per IP, and 10 failures per username (against password guessing spread over many IPs).
+const ipAttempts = new Limiter(10, 15 * 60_000);
+const userFailures = new Limiter(10, 15 * 60_000);
+
+function ipv4(ip: string): number | null {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (!m) return null;
+  const p = m.slice(1).map(Number);
+  return p.some((x) => x > 255) ? null : ((p[0] << 24) >>> 0) + (p[1] << 16) + (p[2] << 8) + p[3];
+}
+
+/** ADMIN_ALLOWED_IPS: exact addresses or IPv4 ranges like 203.0.113.0/24. Empty allows everyone. */
+function ipAllowed(env: Env, ip: string) {
+  const rules = (env.ADMIN_ALLOWED_IPS || "").split(/[\s,]+/).filter(Boolean);
+  if (!rules.length) return true;
+  const bare = ip.replace(/^::ffff:/i, "");
+  return rules.some((rule) => {
+    const [base, bits] = rule.split("/");
+    if (bits === undefined) return base === bare || base === ip;
+    const a = ipv4(base);
+    const b = ipv4(bare);
+    const n = Number(bits);
+    if (a === null || b === null || !Number.isInteger(n) || n < 0 || n > 32) return false;
+    const mask = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;
+    return ((a & mask) >>> 0) === ((b & mask) >>> 0);
+  });
+}
+
+/** Detects the real image type from its first bytes, so a renamed HTML/SVG file cannot be committed. */
+function imageType(base64: string): "png" | "jpg" | "webp" | null {
+  let head: Uint8Array;
+  try {
+    head = Uint8Array.from(atob(base64.slice(0, 24)), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  const ascii = (from: number, to: number) => String.fromCharCode(...head.slice(from, to));
+  if (head[0] === 0x89 && ascii(1, 4) === "PNG") return "png";
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return "jpg";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
+  return null;
+}
+
+/** New images sent with a save. Blog saves may only write blog assets; existing shared references are unaffected. */
+function readImages(raw: unknown, referenced: (path: string) => boolean, scope: "blog" | "settings"): Upload[] | string {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_IMAGES) return `Attach at most ${MAX_IMAGES} new images per save.`;
+  const out: Upload[] = [];
+  for (const item of raw) {
+    const path = typeof item?.path === "string" ? item.path : "";
+    const data = typeof item?.data === "string" ? item.data : "";
+    if (scope === "blog" && !path.startsWith("/images/blog/")) return "Blog image uploads must use /images/blog/.";
+    const ext = UPLOAD_PATH_RE.exec(path)?.[1];
+    if (!ext || !data || data.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return "An image is too large or invalid (JPG, PNG or WebP up to 3 MB).";
+    const type = imageType(data);
+    if (!type || (ext === "jpeg" ? "jpg" : ext) !== type) return "An uploaded file is not the image type its name says.";
+    if (referenced(path) && !out.some((u) => u.repoPath === `public${path}`)) out.push({ repoPath: `public${path}`, base64: data });
+  }
+  return out;
+}
+
+function storeFailure(e: unknown) {
+  if (e instanceof StoreError) {
+    if (!e.fromGitHub) return json({ error: e.message }, e.status);
+    if (e.status === 401 || e.status === 403)
+      return json({ error: "GitHub refused the request. Check that ADMIN_GITHUB_TOKEN is valid and has Contents read & write access to the repository." }, 502);
+    if (e.status === 404) return json({ error: "The GitHub repository or branch was not found. Check ADMIN_GITHUB_REPO and ADMIN_GITHUB_BRANCH." }, 502);
+    if (e.status === 409 || e.status === 422) return json({ error: `GitHub rejected the change${e.message ? `: ${e.message}` : "."} Is the branch protected?` }, 502);
+  }
+  console.error("[admin] GitHub request failed", e instanceof Error ? `${e.name}: ${e.message}` : e);
+  return json({ error: "Could not reach GitHub. Please try again in a minute." }, 502);
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+export async function onAdminRequest({ request, env, ip, store: injectedStore }: { request: Request; env: Env; ip: string; store?: AdminStore }): Promise<Response> {
+  const url = new URL(request.url);
+  const route = url.pathname.replace(/^\/api\/admin/, "").replace(/\/$/, "");
+  const method = request.method;
+
+  // Session cookies are SameSite=Strict; additionally refuse requests from other sites, including previews.
+  const origin = request.headers.get("origin");
+  if (origin ? !isAllowedOrigin(origin, { previews: false }) : method !== "GET") return json({ error: "Forbidden." }, 403);
+  if (!ipAllowed(env, ip)) return json({ error: "The admin dashboard cannot be used from this network." }, 403);
+
+  const spec = Object.hasOwn(ROUTES, route) ? ROUTES[route] : undefined;
+  if (!spec) return json({ error: "Not found." }, 404);
+  if (!spec.methods.includes(method as "GET" | "POST")) return json({ error: "Method not allowed." }, 405, { Allow: spec.methods.join(", ") });
+  if (!adminConfigured(env)) return json({ error: "The admin dashboard is not set up on this server (ADMIN_USERS, ADMIN_SESSION_SECRET)." }, 503);
+
+  let body: Record<string, unknown> = {};
+  if (method === "POST") {
+    if (!(request.headers.get("content-type") || "").startsWith("application/json")) return json({ error: "Expected JSON." }, 415);
+    const parsed: unknown = await request.json().catch(() => null);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ error: "Invalid request." }, 400);
+    body = parsed as Record<string, unknown>;
+  }
+
+  if (route === "/login") {
+    const tooMany = json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, 429);
+    if (ipAttempts.add(ip || "unknown") > 10) return tooMany;
+    const username = str(body.username).trim().toLowerCase();
+    const password = str(body.password);
+    const code = str(body.code).replace(/\s/g, "");
+    if (!username || !password || password.length > 200 || username.length > 32) return json({ error: "Enter your username and password." }, 400);
+    if (userFailures.over(username)) return tooMany;
+    const account = accounts(env).get(username);
+    if (!(await verifyPassword(account?.hash, password)) || !account) {
+      userFailures.add(username);
+      return json({ error: "Wrong username or password." }, 401);
+    }
+    if (account.totp) {
+      if (!code) return json({ error: "Enter the 6-digit code from your authenticator app.", needCode: true }, 401);
+      if (!(await verifyTotp(account, code))) {
+        userFailures.add(username);
+        return json({ error: "That code is wrong or has expired. Enter the current code from your app.", needCode: true }, 401);
+      }
+    }
+    return json({ user: { name: account.name, role: account.role } }, 200, { "Set-Cookie": await sessionCookie(env, account) });
+  }
+  if (route === "/logout") return json({ ok: true }, 200, { "Set-Cookie": clearedCookie });
+
+  const user = await sessionUser(env, request);
+  if (!user) return json({ error: "Your session has ended. Please sign in again." }, 401);
+  if (spec.role === "admin" && user.role !== "admin") return json({ error: "Only administrators can do this." }, 403);
+  const store = injectedStore ?? createGitHubStore(env);
+  if (route === "/me") return json({ user, publishing: !!store, storage: store?.mode ?? null });
+  if (!store) return json({ error: "Publishing is not set up on the server (ADMIN_GITHUB_TOKEN, ADMIN_GITHUB_REPO)." }, 503);
+
+  try {
+    if (route === "/posts") return json({ posts: await store.listPosts() });
+
+    if (route === "/post") {
+      const slug = url.searchParams.get("slug") || "";
+      if (!SLUG_RE.test(slug)) return json({ error: "Invalid post." }, 400);
+      return json(await store.getPost(slug));
+    }
+
+    if (route === "/save") {
+      const isNew = body.isNew === true;
+      const baseSha = str(body.baseSha);
+      if (!isNew && !SHA_RE.test(baseSha)) return json({ error: "Invalid request." }, 400);
+      const post = normalizePost((body.post && typeof body.post === "object" ? body.post : {}) as Record<string, unknown>);
+      const problem = validatePost(post);
+      if (problem) return json({ error: problem }, 400);
+      const images = readImages(body.images, (p) => post.image === p || post.body.includes(p), "blog");
+      if (typeof images === "string") return json({ error: images }, 400);
+      const saved = await store.savePost({ post, text: serializePost(post), isNew, baseSha, images, user: user.name });
+      return json({ ...saved, slug: post.slug });
+    }
+
+    if (route === "/delete") {
+      const slug = str(body.slug);
+      const baseSha = str(body.baseSha);
+      if (!SLUG_RE.test(slug) || !SHA_RE.test(baseSha)) return json({ error: "Invalid request." }, 400);
+      return json(await store.deletePost(slug, baseSha, user.name));
+    }
+
+    if (route === "/settings" && method === "GET") {
+      const file = await store.getFile(SETTINGS_PATH);
+      if (!file) return json({ error: store.mode === "local" ? `${SETTINGS_PATH} is missing from this workspace.` : `${SETTINGS_PATH} is not in the repository yet. Deploy the version of the website that includes it first.` }, 404);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(file.text);
+      } catch {
+        return json({ error: store.mode === "local" ? `${SETTINGS_PATH} is not valid JSON. Fix the local file first.` : `${SETTINGS_PATH} in the repository is not valid JSON. Fix it on GitHub first.` }, 502);
+      }
+      const checked = checkSettings(raw);
+      // An invalid file (edited by hand) still loads, with the problem shown so it can be fixed here.
+      return json({ settings: "settings" in checked ? checked.settings : raw, sha: file.sha, problem: "problem" in checked ? checked.problem : undefined });
+    }
+
+    if (route === "/settings") {
+      const baseSha = str(body.baseSha);
+      if (!SHA_RE.test(baseSha)) return json({ error: "Invalid request." }, 400);
+      const checked = checkSettings(body.settings);
+      if ("problem" in checked) return json({ error: checked.problem.message, problem: checked.problem }, 400);
+      const settings = checked.settings;
+      const used = new Set(settingsImages(settings));
+      const images = readImages(body.images, (p) => used.has(p), "settings");
+      if (typeof images === "string") return json({ error: images }, 400);
+
+      // Name the changed sections in the commit, and skip a commit that would change nothing.
+      const currentSettings = await store.getFile(SETTINGS_PATH);
+      if (!currentSettings || currentSettings.sha !== baseSha)
+        return json({ error: "Someone else saved these settings after you opened them. Reload to see their changes." }, 409);
+      let before: Record<string, unknown> = {};
+      try {
+        before = JSON.parse(currentSettings.text);
+      } catch (e) {
+        if (e instanceof StoreError && e.status === 404) return json({ error: "Someone else saved these settings after you opened them. Reload to see their changes." }, 409);
+        if (!(e instanceof SyntaxError)) throw e;
+      }
+      const changed = SECTIONS.filter((s) => JSON.stringify(before[s.id]) !== JSON.stringify(settings[s.id])).map((s) => s.title);
+      if (!changed.length && !images.length) return json({ unchanged: true, sha: baseSha, settings });
+      const message = `settings: update ${changed.join(", ") || "images"} (${user.name} via admin)`;
+      const saved = await store.saveFile({ path: SETTINGS_PATH, text: serializeSettings(settings), baseSha, images, message });
+      return json({ ...saved, settings });
+    }
+
+    if (route === "/activity") return json({ activity: await store.listActivity() });
+
+    // "/deployed": has the website caught up with a commit?
+    const target = url.searchParams.get("commit") || "";
+    const live = url.searchParams.get("live") || "";
+    if (!SHA_RE.test(target) || !SHA_RE.test(live)) return json({ error: "Invalid request." }, 400);
+    return json({ live: await store.isDeployed(target, live) });
+  } catch (e) {
+    if (store.mode === "local" && !(e instanceof StoreError)) {
+      console.error("[admin] Local content request failed", e instanceof Error ? e.message : e);
+      return json({ error: "Could not read or save local content. Check the workspace files and permissions." }, 500);
+    }
+    return storeFailure(e);
+  }
+}

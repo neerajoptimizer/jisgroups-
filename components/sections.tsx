@@ -98,8 +98,8 @@ export function PageHero({
           </h1>
           {subtitle && <p className={`max-w-3xl leading-relaxed text-white/75 ${aside ? "mt-4 sm:text-lg" : "mt-5 text-lg"}`}>{subtitle}</p>}
         </div>
-        {aside && <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center">{aside}</div>}
-        <div className={aside ? "lg:col-span-7 lg:self-start" : ""}>
+        {aside && <div className={`lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center ${children ? "order-3 lg:order-none" : ""}`}>{aside}</div>}
+        <div className={aside ? `lg:col-span-7 lg:self-start ${children ? "order-2 lg:order-none" : ""}` : ""}>
           {cta}
           <TrustStrip light className={`border-t border-white/10 pt-6 ${aside ? "" : "mt-8"}`} />
         </div>
@@ -115,7 +115,7 @@ export function HeroQuoteCard({
   ...form
 }: { title: string; note?: string } & React.ComponentProps<typeof EnquiryForm>) {
   return (
-    <div id="quote" className="scroll-mt-28 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 sm:p-8">
+    <div id="quote" tabIndex={-1} className="scroll-mt-28 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 sm:p-8">
       <p className="font-display text-2xl font-bold text-ink-900">{title}</p>
       <p className="mt-1 mb-6 text-sm text-ink-500">{note}</p>
       <EnquiryForm {...form} />
@@ -349,7 +349,7 @@ export function TestimonialBlock() {
         <div className="mt-12 grid gap-6 md:grid-cols-2">
           {testimonials.map((t, i) => (
             <figure
-              key={t.org}
+              key={`${t.author}-${i}`}
               className={`relative flex flex-col overflow-hidden rounded-3xl p-8 sm:p-10 ${i === 0 || i === 3 ? "bg-ink-900 text-white" : "border border-ink-100 bg-white"}`}
             >
               <Quote className={`absolute top-6 right-6 h-16 w-16 ${i === 0 || i === 3 ? "text-white/10" : "text-brand-100"}`} aria-hidden="true" />

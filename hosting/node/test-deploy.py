@@ -57,6 +57,18 @@ if url.endswith("/deployment.json"):
     else: print((site / "current/out/deployment.json").read_text())
 elif url.endswith("/healthz"): print('{"ok":true}')
 elif url.endswith("/api/captcha"): print('{"provider":"math"}')
+elif url.endswith("/api/admin/me"):
+    status, body = {
+        "admin-not-configured": (503, {"error": "The admin dashboard is not set up on this server (ADMIN_USERS, ADMIN_SESSION_SECRET)."}),
+        "admin-restricted": (403, {"error": "The admin dashboard cannot be used from this network."}),
+        "admin-missing": (404, "<html>Not found</html>"),
+        "admin-method": (405, {"error": "Method not allowed."}),
+        "admin-html": (200, "<html>JIS</html>"),
+        "admin-unrelated": (401, {"error": "Authentication required by another proxy"}),
+    }.get(mode, (401, {"error": "Your session has ended. Please sign in again."}))
+    if "--fail" in args and status >= 400: sys.exit(22)
+    print(body if isinstance(body, str) else json.dumps(body))
+    if "--write-out" in args: print(status, end="")
 else: print("<html>JIS</html>")
 ''', self.site, self.mode)
         # Only the generated fixture script has alternate paths/commands or a relaxed UID check.
@@ -165,6 +177,37 @@ else: print("<html>JIS</html>")
         self.assertNotEqual(result.returncode, 0)
         self.assert_prior_release()
         self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_admin_not_configured_is_still_reachable(self):
+        self.mode.write_text("admin-not-configured")
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.site / "current").resolve(), self.site / "releases" / RELEASE)
+
+    def test_admin_ip_restriction_is_still_reachable(self):
+        self.mode.write_text("admin-restricted")
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.site / "current").resolve(), self.site / "releases" / RELEASE)
+
+    def assert_admin_failure_rolls_back(self, mode):
+        self.mode.write_text(mode)
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_missing_admin_route_rolls_back(self):
+        self.assert_admin_failure_rolls_back("admin-missing")
+
+    def test_admin_method_failure_rolls_back(self):
+        self.assert_admin_failure_rolls_back("admin-method")
+
+    def test_admin_html_response_rolls_back(self):
+        self.assert_admin_failure_rolls_back("admin-html")
+
+    def test_unrelated_admin_error_rolls_back(self):
+        self.assert_admin_failure_rolls_back("admin-unrelated")
 
     def test_wrong_served_version_rolls_back(self):
         self.mode.write_text("wrong-version")
