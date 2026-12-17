@@ -108,17 +108,27 @@ export function PageHero({
   );
 }
 
-/** White enquiry card for the `aside` slot of PageHero, so the form is in the first view. */
+/**
+ * Enquiry card for the `aside` slot of PageHero, so the form is in the first view. White by default;
+ * `dark` matches the home page hero card.
+ */
 export function HeroQuoteCard({
   title,
   note = "Response in 24 hours · No placement fee",
+  dark = false,
   ...form
-}: { title: string; note?: string } & React.ComponentProps<typeof EnquiryForm>) {
+}: { title: string; note?: string; dark?: boolean } & Omit<React.ComponentProps<typeof EnquiryForm>, "variant">) {
   return (
-    <div id="quote" tabIndex={-1} className="scroll-mt-28 rounded-3xl bg-white p-6 shadow-2xl shadow-black/40 sm:p-8">
-      <p className="font-display text-2xl font-bold text-ink-900">{title}</p>
-      <p className="mt-1 mb-6 text-sm text-ink-500">{note}</p>
-      <EnquiryForm {...form} />
+    <div
+      id="quote"
+      tabIndex={-1}
+      className={`scroll-mt-28 rounded-3xl p-6 shadow-2xl sm:p-8 ${
+        dark ? "border border-white/10 bg-ink-800/90 backdrop-blur" : "bg-white shadow-black/40"
+      }`}
+    >
+      <p className={`font-display text-2xl font-bold ${dark ? "text-white" : "text-ink-900"}`}>{title}</p>
+      <p className={`mt-1 mb-6 text-sm ${dark ? "text-white/60" : "text-ink-500"}`}>{note}</p>
+      <EnquiryForm {...form} variant={dark ? "dark" : "light"} />
     </div>
   );
 }
