@@ -56,6 +56,7 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
         image={service.image}
         aside={
           <HeroQuoteCard
+            dark
             title={content?.formTitle ?? `Get a quote for ${service.shortName.toLowerCase()}${where}`}
             source={`service-${service.slug}${city ? `-${city.slug}` : ""}`}
             defaultService={service.name}
