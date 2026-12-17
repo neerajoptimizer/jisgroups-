@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const p = getPost(slug);
   if (!p) return {};
-  return buildMetadata({ title: p.title, description: p.description, path: `/blog/${p.slug}`, image: p.image, type: "article" });
+  return buildMetadata({ title: p.metaTitle || p.title, description: p.metaDescription || p.description, path: `/blog/${p.slug}`, image: p.image, type: "article" });
 }
 
 const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -36,7 +36,7 @@ export default async function PostPage({ params }: Props) {
 
   return (
     <>
-      <JsonLd data={articleSchema({ title: post.title, description: post.description, path, image: post.image, date: post.date, author: post.author })} />
+      <JsonLd data={articleSchema({ title: post.title, description: post.metaDescription || post.description, path, image: post.image, date: post.date, author: post.author })} />
       <PageHero
         eyebrow={post.tags.join(" · ")}
         title={post.title}
@@ -53,9 +53,12 @@ export default async function PostPage({ params }: Props) {
         <div className="container-x grid gap-12 lg:grid-cols-12">
           <article className="prose-jis lg:col-span-8">
             <p className="!text-lg !text-ink-700">{post.description}</p>
-            <div className="relative my-8 aspect-[16/9] overflow-hidden rounded-3xl">
-              <Image src={post.image} alt="" fill sizes="(min-width:1024px) 66vw, 100vw" className="object-cover" />
-            </div>
+            <figure className="my-8">
+              <div className="relative aspect-[16/9] overflow-hidden rounded-3xl">
+                <Image src={post.image} alt="" fill sizes="(min-width:1024px) 66vw, 100vw" className="object-cover" />
+              </div>
+              {post.imageCaption && <figcaption className="mt-3 text-center text-sm text-ink-500">{post.imageCaption}</figcaption>}
+            </figure>
             <div dangerouslySetInnerHTML={{ __html: renderMarkdown(post.body) }} />
           </article>
           <aside className="space-y-6 lg:col-span-4">

@@ -31,8 +31,11 @@ const blank = (user: string): PostFile => ({
   slug: "",
   title: "",
   description: "",
+  metaTitle: "",
+  metaDescription: "",
   date: today(),
   image: "",
+  imageCaption: "",
   tags: [],
   related: [],
   author: displayName(user),
@@ -78,7 +81,9 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
     setLoading(true);
     setLoadError("");
     loadPost(slug)
-      .then(({ post, sha }) => {
+      .then(({ post: loaded, sha }) => {
+        // Fields added later (meta title, caption…) may be missing from an older API.
+        const post: PostFile = { ...blank(user.name), ...loaded };
         const tags = post.tags.join(", ");
         setForm(post);
         setTagsText(tags);
@@ -367,7 +372,7 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
               onChange={(e) => set({ description: e.target.value.replace(/\n/g, " ") })}
               maxLength={LIMITS.description}
               rows={4}
-              placeholder="One or two sentences shown on Google and on the blog page."
+              placeholder="One or two sentences shown on the blog page (and on Google, unless a meta description is set)."
               aria-label="Summary"
             />
             <div className="mt-1 text-right">
@@ -375,8 +380,46 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
             </div>
           </Panel>
 
-          <Panel title="Search preview">
-            <SerpPreview url={`/blog/${form.slug || "your-post"}`} title={form.title ? `${form.title} | JIS Group` : ""} description={form.description} />
+          <Panel title="SEO">
+            <div className="grid gap-3">
+              <div className="grid gap-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Label htmlFor="post-meta-title">
+                    Meta title <span className="font-normal text-muted-foreground">(optional)</span>
+                  </Label>
+                  <SeoCounter length={form.metaTitle.length} range={[30, 60]} />
+                </div>
+                <Input
+                  id="post-meta-title"
+                  value={form.metaTitle}
+                  onChange={(e) => set({ metaTitle: e.target.value })}
+                  maxLength={LIMITS.metaTitle}
+                  placeholder={form.title || "Uses the post title"}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Label htmlFor="post-meta-description">
+                    Meta description <span className="font-normal text-muted-foreground">(optional)</span>
+                  </Label>
+                  <SeoCounter length={form.metaDescription.length} range={[120, 160]} />
+                </div>
+                <Textarea
+                  id="post-meta-description"
+                  value={form.metaDescription}
+                  onChange={(e) => set({ metaDescription: e.target.value.replace(/\n/g, " ") })}
+                  maxLength={LIMITS.metaDescription}
+                  rows={3}
+                  placeholder={form.description || "Uses the summary"}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">Shown on Google and in link previews. Leave empty to use the title and summary.</span>
+              <SerpPreview
+                url={`/blog/${form.slug || "your-post"}`}
+                title={form.metaTitle || form.title ? `${form.metaTitle || form.title} | JIS Group` : ""}
+                description={form.metaDescription || form.description}
+              />
+            </div>
           </Panel>
 
           <Panel title="Cover image">
@@ -424,6 +467,18 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
                 ))}
               </ul>
             )}
+            <div className="mt-3 grid gap-1.5">
+              <Label htmlFor="post-image-caption">
+                Caption <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Input
+                id="post-image-caption"
+                value={form.imageCaption}
+                onChange={(e) => set({ imageCaption: e.target.value })}
+                maxLength={LIMITS.imageCaption}
+                placeholder="Shown under the cover image in the article"
+              />
+            </div>
           </Panel>
 
           <Panel title="Details">

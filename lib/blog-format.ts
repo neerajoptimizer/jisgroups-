@@ -7,12 +7,18 @@
 export type PostMeta = {
   slug: string;
   title: string;
-  /** Meta description and listing summary. */
+  /** Listing summary, and the meta description unless metaDescription is set. */
   description: string;
+  /** Search-result title; the post title is used when empty. */
+  metaTitle: string;
+  /** Search-result description; the summary is used when empty. */
+  metaDescription: string;
   /** Publication date, YYYY-MM-DD. */
   date: string;
   /** Cover image path under /images/. */
   image: string;
+  /** Caption shown under the cover image (optional). */
+  imageCaption: string;
   tags: string[];
   /** Service slugs shown as "Related services". */
   related: string[];
@@ -35,6 +41,9 @@ export const LIMITS = {
   slug: 100,
   title: 150,
   description: 300,
+  metaTitle: 70,
+  metaDescription: 200,
+  imageCaption: 200,
   author: 80,
   tags: 8,
   tag: 40,
@@ -42,7 +51,9 @@ export const LIMITS = {
   body: 100_000,
 } as const;
 
-const KEYS = ["title", "description", "date", "image", "tags", "related", "author", "draft"] as const;
+const KEYS = ["title", "metaTitle", "description", "metaDescription", "date", "image", "imageCaption", "tags", "related", "author", "draft"] as const;
+/** Optional keys are left out of the file when empty, so older posts keep their exact text. */
+const OPTIONAL_KEYS: readonly string[] = ["metaTitle", "metaDescription", "imageCaption"];
 
 export function slugify(text: string): string {
   return text
@@ -95,8 +106,11 @@ export function parsePost(slug: string, text: string): PostFile {
     slug,
     title: oneLine(fm.title),
     description: oneLine(fm.description),
+    metaTitle: oneLine(fm.metaTitle),
+    metaDescription: oneLine(fm.metaDescription),
     date: oneLine(fm.date),
     image: oneLine(fm.image),
+    imageCaption: oneLine(fm.imageCaption),
     tags: list(fm.tags),
     related: list(fm.related),
     author: oneLine(fm.author),
@@ -106,7 +120,9 @@ export function parsePost(slug: string, text: string): PostFile {
 }
 
 export function serializePost(p: PostFile): string {
-  const fm = KEYS.map((k) => `${k}: ${JSON.stringify(p[k])}`).join("\n");
+  const fm = KEYS.filter((k) => !(OPTIONAL_KEYS.includes(k) && !p[k]))
+    .map((k) => `${k}: ${JSON.stringify(p[k])}`)
+    .join("\n");
   return `---\n${fm}\n---\n\n${p.body.replace(/\r\n?/g, "\n").trim()}\n`;
 }
 
@@ -116,8 +132,11 @@ export function normalizePost(input: Record<string, unknown>): PostFile {
     slug: oneLine(input.slug),
     title: oneLine(input.title),
     description: oneLine(input.description),
+    metaTitle: oneLine(input.metaTitle),
+    metaDescription: oneLine(input.metaDescription),
     date: oneLine(input.date),
     image: oneLine(input.image),
+    imageCaption: oneLine(input.imageCaption),
     tags: list(input.tags),
     related: list(input.related),
     author: oneLine(input.author),
@@ -134,8 +153,11 @@ export function validatePost(p: PostFile): string | null {
   if (!p.title) return "Title is required.";
   if (p.title.length > LIMITS.title) return `Title must be at most ${LIMITS.title} characters.`;
   if (p.description.length > LIMITS.description) return `Summary must be at most ${LIMITS.description} characters.`;
+  if (p.metaTitle.length > LIMITS.metaTitle) return `Meta title must be at most ${LIMITS.metaTitle} characters.`;
+  if (p.metaDescription.length > LIMITS.metaDescription) return `Meta description must be at most ${LIMITS.metaDescription} characters.`;
   if (!validDate(p.date)) return "Date must be a valid date (YYYY-MM-DD).";
   if (p.image && !IMAGE_PATH_RE.test(p.image)) return "The cover image must be a JPG, PNG or WebP under /images/.";
+  if (p.imageCaption.length > LIMITS.imageCaption) return `Cover image caption must be at most ${LIMITS.imageCaption} characters.`;
   // Drafts may be unfinished; a published post needs everything the website shows.
   if (!p.draft && !p.description) return "Add a summary before publishing (or save as a draft).";
   if (!p.draft && !p.image) return "Choose a cover image before publishing (or save as a draft).";
