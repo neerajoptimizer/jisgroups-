@@ -152,6 +152,11 @@
         "path": "/services/security-guard-services/meerut",
         "title": "Security Guard Services in Meerut | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/agra",
+        "title": "Security Guard Services in Agra | JIS Group",
+        "description": ""
       }
     ]
   },
