@@ -982,6 +982,11 @@
         "path": "/services/lift-operator-services/thane",
         "title": "Lift Operator Services in Thane | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/pune",
+        "title": "Lift Operator Services in Pune | JIS Group",
+        "description": ""
       }
     ]
   },
