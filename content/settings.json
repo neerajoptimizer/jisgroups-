@@ -907,6 +907,11 @@
         "path": "/services/lift-operator-services/gurugram",
         "title": "Lift Operator Services in Gurugram | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ghaziabad",
+        "title": "Lift Operator Services in Ghaziabad | JIS Group",
+        "description": ""
       }
     ]
   },
