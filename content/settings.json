@@ -952,6 +952,11 @@
         "path": "/services/lift-operator-services/meerut",
         "title": "Lift Operator Services in Meerut | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/agra",
+        "title": "Lift Operator Services in Agra | JIS Group",
+        "description": ""
       }
     ]
   },
