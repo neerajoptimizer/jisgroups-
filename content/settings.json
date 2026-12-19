@@ -582,6 +582,11 @@
         "path": "/services/facility-management-services/thane",
         "title": "Facility Management Services in Thane | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/pune",
+        "title": "Facility Management Services in Pune | JIS Group",
+        "description": ""
       }
     ]
   },
