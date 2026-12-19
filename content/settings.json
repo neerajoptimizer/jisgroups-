@@ -467,6 +467,11 @@
         "path": "/services/housekeeping-services/ranchi",
         "title": "Housekeeping Services in Ranchi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/guwahati",
+        "title": "Housekeeping Services in Guwahati | JIS Group",
+        "description": ""
       }
     ]
   },
