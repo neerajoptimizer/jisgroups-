@@ -162,6 +162,11 @@
         "path": "/services/security-guard-services/varanasi",
         "title": "Security Services in Varanasi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/dehradun",
+        "title": "Security Guard Services in Dheradun | JIS Group",
+        "description": ""
       }
     ]
   },
