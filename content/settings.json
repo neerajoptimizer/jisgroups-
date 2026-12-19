@@ -307,6 +307,11 @@
         "path": "/services/housekeeping-services/gurugram",
         "title": "Housekeeping Services in Gurugram | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ghaziabad",
+        "title": "Housekeeping Services in Ghaziabad | JIS Group",
+        "description": ""
       }
     ]
   },
