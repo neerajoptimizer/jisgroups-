@@ -597,6 +597,11 @@
         "path": "/services/facility-management-services/ahmedabad",
         "title": "Facility Management Services in Ahmedabad | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/surat",
+        "title": "Facility Management Services in Surat | JIS Group",
+        "description": ""
       }
     ]
   },
