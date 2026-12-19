@@ -407,6 +407,11 @@
         "path": "/services/housekeeping-services/vadodara",
         "title": "Housekeeping Services in Vadodara | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/goa",
+        "title": "Housekeeping Services in Goa | JIS Group",
+        "description": ""
       }
     ]
   },
