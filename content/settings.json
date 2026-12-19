@@ -437,6 +437,11 @@
         "path": "/services/housekeeping-services/kochi",
         "title": "Housekeeping Services in Kochi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/visakhapatnam",
+        "title": "Housekeeping Services in Visakhapatnam | JIS Group",
+        "description": ""
       }
     ]
   },
