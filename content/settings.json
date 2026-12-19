@@ -397,6 +397,11 @@
         "path": "/services/housekeeping-services/ahmedabad",
         "title": "Housekeeping Services in Ahemdabad | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/surat",
+        "title": "Housekeeping Services in Surat | JIS Group",
+        "description": ""
       }
     ]
   },
