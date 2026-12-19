@@ -962,6 +962,11 @@
         "path": "/services/lift-operator-services/varanasi",
         "title": "Lift Operator Services in Varanasi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/dehradun",
+        "title": "Lift Operator Services in Dheradun | JIS Group",
+        "description": ""
       }
     ]
   },
