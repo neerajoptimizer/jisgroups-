@@ -557,6 +557,11 @@
         "path": "/services/facility-management-services/agra",
         "title": "Facility Management  Services in Agra | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/varanasi",
+        "title": "Facility Management Services in Varanasi | JIS Group",
+        "description": ""
       }
     ]
   },
