@@ -1,9 +1,9 @@
 import Image from "next/image";
 import { CtaBand, IndustriesGrid, PageHero, SectionHeading, TestimonialBlock } from "@/components/sections";
-import { clients } from "@/lib/site";
+import { getClients } from "@/lib/site";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Our Clients — Organisations That Trust JIS",
   description:
     "Real estate developers, schools, institutes, clubs and corporates trust JIS Group for security, housekeeping and facility management services.",
@@ -22,7 +22,7 @@ export default function ClientsPage() {
       <section className="section">
         <div className="container-x">
           <ul className="grid grid-cols-2 gap-5 md:grid-cols-4">
-            {clients.map((c) => (
+            {getClients().map((c) => (
               <li key={c.name} className="flex flex-col items-center justify-center rounded-2xl border border-ink-100 bg-white p-8 transition hover:shadow-xl hover:shadow-ink-900/5">
                 <Image src={c.logo} alt={`${c.name} logo`} width={200} height={110} className="h-24 w-auto object-contain" />
               </li>

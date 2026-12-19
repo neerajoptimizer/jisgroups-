@@ -29,21 +29,35 @@ class DeploymentTest(unittest.TestCase):
         (self.site / "current").symlink_to(self.old)
         self.env_file = self.root / "api.env"
         self.env_file.write_text("CAPTCHA_SECRET=not-read-by-deployer\n")
+        self.routes = self.root / "jis-group-routes.conf"
+        self.routes.write_text("old routes\n")
+        self.cache = self.root / "cache"
         self.mode = self.root / "mode"
         self.mode.write_text("success")
+        # Restarts, by the release current at the time; every systemctl and nginx call, in order.
         self.log = self.root / "service.log"
+        self.calls = self.root / "calls.log"
         self.fake_systemctl = self.make_command("systemctl", '''
 import os, pathlib, signal, sys
-site, mode_file, log = map(pathlib.Path, sys.argv[1:4])
-args = sys.argv[4:]
+site, mode_file, log, calls = map(pathlib.Path, sys.argv[1:5])
+args = sys.argv[5:]
 is_new = (site / "current").resolve().name != "previous-release"
 mode = mode_file.read_text()
+with calls.open("a") as f: f.write(" ".join(["systemctl", *args]) + "\\n")
+if args[0] == "cat" and mode == "web-unit-missing": sys.exit(1)
 if args[0] == "restart":
     with log.open("a") as f: f.write(("new" if is_new else "previous") + "\\n")
     if is_new and mode == "restart-fails": sys.exit(1)
     if is_new and mode == "interrupt": os.kill(os.getppid(), signal.SIGTERM)
 sys.exit(0)
-''', self.site, self.mode, self.log)
+''', self.site, self.mode, self.log, self.calls)
+        self.fake_nginx = self.make_command("nginx", '''
+import pathlib, sys
+mode_file, routes, calls = map(pathlib.Path, sys.argv[1:4])
+args = sys.argv[4:]
+with calls.open("a") as f: f.write(" ".join(["nginx", *args]) + "\\n")
+if mode_file.read_text() == "nginx-invalid" and routes.read_text() == "new routes\\n": sys.exit(1)
+''', self.mode, self.routes, self.calls)
         self.fake_curl = self.make_command("curl", '''
 import json, pathlib, sys
 site, mode_file = map(pathlib.Path, sys.argv[1:3])
@@ -52,9 +66,10 @@ mode = mode_file.read_text()
 is_new = (site / "current").resolve().name != "previous-release"
 url = args[-1]
 if is_new and mode == "health-fails": sys.exit(22)
+if is_new and mode == "public-fails" and "jisgroup.in" in url: sys.exit(22)
 if url.endswith("/deployment.json"):
     if mode == "wrong-version": print('{"sha":"wrong"}')
-    else: print((site / "current/out/deployment.json").read_text())
+    else: print((site / "current/web/public/deployment.json").read_text())
 elif url.endswith("/healthz"): print('{"ok":true}')
 elif url.endswith("/api/captcha"): print('{"provider":"math"}')
 elif url.endswith("/api/admin/me"):
@@ -77,7 +92,10 @@ else: print("<html>JIS</html>")
         replacements = {
             "readonly SITE_ROOT=/var/www/jis-group": f"readonly SITE_ROOT={shlex.quote(str(self.site))}",
             "readonly ENV_FILE=/etc/jis-group.env": f"readonly ENV_FILE={shlex.quote(str(self.env_file))}",
+            "readonly NGINX_ROUTES=/etc/nginx/snippets/jis-group-routes.conf": f"readonly NGINX_ROUTES={shlex.quote(str(self.routes))}",
+            "readonly CACHE_DIR=/var/cache/jis-group": f"readonly CACHE_DIR={shlex.quote(str(self.cache))}",
             "readonly SYSTEMCTL=/usr/bin/systemctl": f"readonly SYSTEMCTL={shlex.quote(str(self.fake_systemctl))}",
+            "readonly NGINX=/usr/sbin/nginx": f"readonly NGINX={shlex.quote(str(self.fake_nginx))}",
             "readonly CURL=/usr/bin/curl": f"readonly CURL={shlex.quote(str(self.fake_curl))}",
             "readonly NODE=/usr/bin/node": "readonly NODE=/usr/bin/true",
             "readonly CHOWN=/usr/bin/chown": "readonly CHOWN=/usr/bin/true",
@@ -98,12 +116,18 @@ else: print("<html>JIS</html>")
         command.chmod(0o755)
         return command
 
-    def artifact(self, extra=None, release_sha=SHA):
+    def artifact(self, extra=None, release_sha=SHA, routes=b"new routes\n"):
         archive = self.root / "artifact.tar.gz"
         files = {
-            "out/index.html": b"<html>JIS</html>",
-            "out/deployment.json": json.dumps({"sha": SHA}).encode(),
+            "web/server.js": b"console.log('website server');\n",
+            "web/.next/BUILD_ID": b"build-id",
+            "web/.next/server/app/page.js": b"// page\n",
+            "web/public/deployment.json": json.dumps({"sha": SHA}).encode(),
+            "web/public/images/logo.png": b"png",
+            "web/content/settings.json": b"{}",
+            "web/node_modules/next/package.json": b"{}",
             "build/node/hosting/node/server.js": b"console.log('compiled API');\n",
+            "nginx-routes.conf": routes,
             "RELEASE_SHA": release_sha.encode(),
         }
         with tarfile.open(archive, "w:gz") as output:
@@ -125,13 +149,91 @@ else: print("<html>JIS</html>")
 
     def assert_prior_release(self):
         self.assertEqual((self.site / "current").resolve(), self.old)
+        self.assertEqual(self.routes.read_text(), "old routes\n")
+        self.assertFalse(list(self.routes.parent.glob("jis-group-routes.conf.incoming-*")))
+
+    def call_log(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
 
     def test_success_installs_exact_release_and_keeps_previous(self):
         result = self.deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((self.site / "current").resolve(), self.site / "releases" / RELEASE)
+        release = self.site / "releases" / RELEASE
+        self.assertEqual((self.site / "current").resolve(), release)
         self.assertEqual((self.site / "current/RELEASE_SHA").read_text(), SHA)
         self.assertEqual(self.log.read_text().splitlines(), ["new"])
+        self.assertIn("systemctl restart jis-group-web jis-group-api", self.call_log())
+        # The matching Nginx routes are installed and loaded once both servers answer.
+        self.assertEqual(self.routes.read_text(), "new routes\n")
+        calls = self.call_log()
+        self.assertLess(calls.index("systemctl restart jis-group-web jis-group-api"), calls.index("nginx -t -q"))
+        self.assertLess(calls.index("nginx -t -q"), calls.index("systemctl reload nginx"))
+        # Optimised images are cached outside the release, so they survive the next deployment.
+        cache = release / "web/.next/cache"
+        self.assertTrue(cache.is_symlink())
+        self.assertEqual(os.readlink(cache), str(self.cache))
+        self.assertEqual((release / "web/public/images/logo.png").read_bytes(), b"png")
+
+    def test_unchanged_routes_do_not_reload_nginx(self):
+        self.routes.write_text("new routes\n")
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("systemctl reload nginx", self.call_log())
+        self.assertNotIn("nginx -t -q", self.call_log())
+
+    def test_missing_website_service_stops_before_any_change(self):
+        self.mode.write_text("web-unit-missing")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("jis-group-web.service", result.stderr)
+        self.assert_prior_release()
+        self.assertFalse(self.log.exists())
+        self.assertFalse((self.site / "releases" / RELEASE).exists())
+
+    def test_rejected_routes_restore_previous_routes_and_release(self):
+        self.mode.write_text("nginx-invalid")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
+
+    def test_public_failure_restores_previous_routes(self):
+        self.mode.write_text("public-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.call_log().count("systemctl reload nginx"), 2, "new routes loaded, then the previous ones")
+
+    def test_rollback_to_static_release_stops_website_server(self):
+        self.mode.write_text("public-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        calls = self.call_log()
+        stop = calls.index("systemctl stop jis-group-web")
+        self.assertEqual(calls[stop + 1], "systemctl restart jis-group-api")
+
+    def test_rollback_to_server_release_restarts_both(self):
+        (self.old / "web").mkdir()
+        (self.old / "web/server.js").write_text("previous website server")
+        self.mode.write_text("public-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertEqual(self.call_log().count("systemctl restart jis-group-web jis-group-api"), 2)
+        self.assertNotIn("systemctl stop jis-group-web", self.call_log())
+
+    def test_old_releases_are_pruned(self):
+        releases = self.site / "releases"
+        old = [releases / f"{index:040x}-1-1" for index in range(1, 9)]
+        for age, path in enumerate(old):
+            path.mkdir()
+            stamp = 1_700_000_000 + age * 60
+            os.utime(path, (stamp, stamp))
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        kept = {path.name for path in releases.iterdir()}
+        self.assertEqual(kept, {RELEASE, "previous-release", *(path.name for path in old[-5:])})
 
     def test_checksum_failure_does_not_switch_or_restart(self):
         result = self.deploy(checksum="0" * 64)
@@ -145,7 +247,7 @@ else: print("<html>JIS</html>")
         self.assert_prior_release()
 
     def test_traversal_and_secret_files_are_rejected(self):
-        for name in ["out/../../escaped", "/escaped", "out/.env", "server/secrets", "out/index.html"]:
+        for name in ["web/../../escaped", "/escaped", "web/.env", "web/public/.htaccess", "web/.next/cache/images/x", "web/.next/.secret", "build/.env", "server/secrets", "out/index.html", "web/server.js"]:
             with self.subTest(name=name):
                 member = tarfile.TarInfo(name)
                 member.size = 1
@@ -157,7 +259,7 @@ else: print("<html>JIS</html>")
     def test_archive_links_are_rejected(self):
         for kind in [tarfile.SYMTYPE, tarfile.LNKTYPE]:
             with self.subTest(kind=kind):
-                member = tarfile.TarInfo("out/link")
+                member = tarfile.TarInfo("web/link")
                 member.type = kind
                 member.linkname = "/etc/passwd"
                 result = self.deploy(self.artifact(extra=member))

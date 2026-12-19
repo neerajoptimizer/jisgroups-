@@ -1,5 +1,3 @@
-import { site } from "@/lib/site";
-
 export function WhatsAppIcon({ className = "h-5 w-5", ...props }: React.SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className} {...props}>
@@ -9,13 +7,13 @@ export function WhatsAppIcon({ className = "h-5 w-5", ...props }: React.SVGProps
 }
 
 /** Floating chat button for desktop (mobile uses the bottom action bar). */
-export function WhatsAppFloat() {
+export function WhatsAppFloat({ href, name }: { href: string; name: string }) {
   return (
     <a
-      href={site.whatsappHref}
+      href={href}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label={`Chat with ${site.name} on WhatsApp`}
+      aria-label={`Chat with ${name} on WhatsApp`}
       className="group fixed right-6 bottom-6 z-40 hidden items-center lg:flex gap-2 rounded-full bg-[#25D366] p-3.5 text-white shadow-xl shadow-black/20 transition hover:scale-105"
     >
       <WhatsAppIcon className="h-7 w-7" />

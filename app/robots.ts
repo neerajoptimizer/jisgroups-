@@ -1,4 +1,5 @@
-export const dynamic = "force-static";
+// Built on request from the current settings and posts.
+export const dynamic = "force-dynamic";
 
 import type { MetadataRoute } from "next";
 import { site } from "@/lib/site";

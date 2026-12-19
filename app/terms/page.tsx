@@ -2,7 +2,7 @@ import { LegalPage } from "@/components/LegalPage";
 import { site } from "@/lib/site";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Terms of Service",
   description: `Terms governing the use of the ${site.name} website.`,
   path: "/terms",

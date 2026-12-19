@@ -37,7 +37,7 @@ export function StatusBadge({ draft }: { draft: boolean }) {
 }
 
 export function PostList({ publishing }: { publishing: boolean }) {
-  const { navigate, sessionExpired, trackDeploy, storage, refreshLocalContent } = useAdmin();
+  const { navigate, sessionExpired, storage, refreshContent } = useAdmin();
   const local = storage === "local";
   const [posts, setPosts] = useState<ListedPost[] | null>(null);
   const [error, setError] = useState("");
@@ -66,11 +66,10 @@ export function PostList({ publishing }: { publishing: boolean }) {
     setNotice("");
     setError("");
     try {
-      const r = await api<{ commit?: string }>("/delete", { slug: p.slug, baseSha: p.sha });
+      await api("/delete", { slug: p.slug, baseSha: p.sha });
       setPosts((list) => list?.filter((x) => x.slug !== p.slug) ?? null);
-      setNotice(local ? `Deleted "${p.title}" from the local workspace. Production is unchanged.` : p.draft ? `Deleted "${p.title}".` : `Deleted "${p.title}". The website updates in a few minutes.`);
-      if (!p.draft && r.commit) trackDeploy(r.commit, `Deleted “${p.title}”`);
-      refreshLocalContent();
+      setNotice(local ? `Deleted "${p.title}" from the local workspace. Production is unchanged.` : p.draft ? `Deleted "${p.title}".` : `Deleted "${p.title}". It is no longer on the website.`);
+      refreshContent();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) sessionExpired();
       setError(e instanceof Error ? e.message : "Could not delete.");
@@ -239,7 +238,7 @@ export function PostList({ publishing }: { publishing: boolean }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete “{confirmDelete?.title || confirmDelete?.slug}”?</AlertDialogTitle>
             <AlertDialogDescription>
-              {local ? "This post will be removed from the local workspace. Production is unchanged. The change is recorded in the local activity log." : <>{confirmDelete?.draft ? "This draft will be deleted permanently." : "The post will be removed from the website, and its address will stop working."} The change is kept in the activity log on GitHub.</>}
+              {local ? "This post will be removed from the local workspace. Production is unchanged. The change is recorded in the local activity log." : <>{confirmDelete?.draft ? "This draft will be deleted permanently." : "The post will be removed from the website, and its address will stop working."} The change is recorded in the activity log, and the last version is kept in the content database.</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

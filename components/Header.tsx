@@ -5,12 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Clock, Mail, MapPin, Menu, Phone, X } from "lucide-react";
-import { nav, site } from "@/lib/site";
+import { nav } from "@/lib/site-data";
 import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
 import { ContactLink } from "./ContactLink";
 import { Icon } from "./Icon";
+import { useSiteContact } from "./SiteContact";
 import { WhatsAppIcon } from "./WhatsApp";
 
 type MenuKey = "services" | "industries" | "locations";
@@ -89,6 +90,7 @@ function landingServiceFor(pathname: string) {
 
 /** Compact header for service landing pages: brand, phone and a jump to the page's quote form, without the menus. */
 function LandingHeader({ service, scrolled }: { service: Service; scrolled: boolean }) {
+  const site = useSiteContact();
   return (
     <header
       className={`sticky top-0 z-50 border-b bg-white/95 backdrop-blur transition-shadow ${
@@ -97,7 +99,7 @@ function LandingHeader({ service, scrolled }: { service: Service; scrolled: bool
     >
       <div className="container-x flex h-16 items-center justify-between gap-3 sm:h-18">
         <Link href="/" className="flex min-w-0 items-center gap-2.5 sm:gap-3" aria-label={`${site.name} — Home`}>
-          <Image src="/images/logo.png" alt={`${site.name} logo`} width={44} height={44} priority className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
+          <Image src="/images/logo.png" alt={`${site.name} logo`} width={44} height={44} loading="eager" className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" />
           <span className="min-w-0 leading-tight">
             <span className="block truncate font-display text-[15px] font-extrabold tracking-tight text-ink-900 sm:text-base">{site.name}</span>
             <span className="mt-0.5 block truncate text-[11px] text-ink-500 sm:text-[13px]">
@@ -128,6 +130,7 @@ function LandingHeader({ service, scrolled }: { service: Service; scrolled: bool
 }
 
 export function Header() {
+  const site = useSiteContact();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
@@ -177,8 +180,8 @@ export function Header() {
             <a href={site.whatsappHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-white">
               <WhatsAppIcon className="h-3.5 w-3.5 text-[#25D366]" /> WhatsApp
             </a>
-            <a href={`mailto:${site.emails[0]}`} className="flex items-center gap-1.5 hover:text-white">
-              <Mail className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" /> {site.emails[0]}
+            <a href={`mailto:${site.email}`} className="flex items-center gap-1.5 hover:text-white">
+              <Mail className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" /> {site.email}
             </a>
             <span className="hidden items-center gap-1.5 lg:flex">
               <Clock className="h-3.5 w-3.5 text-brand-500" aria-hidden="true" /> {site.hours}
@@ -199,7 +202,7 @@ export function Header() {
       >
         <div className="container-x flex h-20 items-center justify-between gap-4">
           <Link href="/" className="flex shrink-0 items-center gap-3" aria-label={`${site.name} — Home`}>
-            <Image src="/images/logo.png" alt={`${site.name} logo`} width={56} height={56} priority className="h-14 w-14" />
+            <Image src="/images/logo.png" alt={`${site.name} logo`} width={56} height={56} loading="eager" className="h-14 w-14" />
             <span className="leading-tight">
               <span className="block font-display text-sm leading-tight font-extrabold tracking-tight text-ink-900 sm:whitespace-nowrap sm:text-lg">{site.name}</span>
               <span className="hidden text-[11px] font-medium tracking-wider text-ink-500 uppercase sm:block">Security · Housekeeping · Facility</span>

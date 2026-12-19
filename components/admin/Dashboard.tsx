@@ -7,7 +7,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SectionId, Settings } from "@/lib/settings-schema";
 import type { EnquiryList } from "@/lib/enquiries";
-import { describe, LiveStatus, websiteStatus, type LiveState } from "./ActivityPage";
+import { describe, LiveStatus } from "./ActivityPage";
 import { api, ApiError, displayName, formatDate, timeAgo, type Activity, type ListedPost } from "./client";
 import { hashOf, useAdmin, type Route } from "./context";
 import { StatusBadge } from "./PostList";
@@ -73,7 +73,6 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
   const { user, isAdmin, navigate, settings, sessionExpired, pages, storage, enquiriesEnabled } = useAdmin();
   const [posts, setPosts] = useState<ListedPost[] | null>(null);
   const [activity, setActivity] = useState<Activity[] | null>(null);
-  const [status, setStatus] = useState<LiveState | null>(null);
   const [error, setError] = useState("");
   const [enquiryCounts, setEnquiryCounts] = useState<EnquiryList["counts"] | null>(null);
   const [enquiryError, setEnquiryError] = useState("");
@@ -104,14 +103,11 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
     if (isAdmin) {
       settings.load();
       api<{ activity: Activity[] }>("/activity")
-        .then((r) => {
-          setActivity(r.activity);
-          websiteStatus(r.activity[0], storage).then(setStatus);
-        })
+        .then((r) => setActivity(r.activity))
         .catch(fail);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publishing, isAdmin, storage]);
+  }, [publishing, isAdmin]);
 
   const s = settings.file?.problem ? undefined : settings.file?.settings;
   const published = posts?.filter((p) => !p.draft).length;
@@ -146,7 +142,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
         <Stat label="Closed" value={enquiryCounts?.closed} onClick={() => navigate({ page: "enquiries" })} />
         <Stat label="All enquiries" value={enquiryCounts?.total} onClick={() => navigate({ page: "enquiries" })} />
       </div>}
-      <Card><CardHeader><CardTitle>Website editing is unavailable</CardTitle><CardDescription>Posts, gallery and website settings need content storage to be configured. {isAdmin && enquiriesEnabled ? "Your enquiries inbox is connected separately and remains available." : "Ask an administrator to check the server configuration."}</CardDescription></CardHeader></Card>
+      <Card><CardHeader><CardTitle>Website editing is unavailable</CardTitle><CardDescription>Posts, gallery and website settings need the content database, which the server could not open. {isAdmin && enquiriesEnabled ? "Your enquiries inbox is connected separately and remains available." : "Ask an administrator to check the server configuration."}</CardDescription></CardHeader></Card>
     </div>
   );
 
@@ -158,7 +154,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
             {greeting()}, {displayName(user.name)}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {storage === "local" ? "Manage posts, content and settings in this local workspace. Saves update local files; production is unchanged." : isAdmin ? "Manage the website's posts, content and settings. Every save goes live in a few minutes." : "Write and publish articles for the JIS blog."}
+            {storage === "local" ? "Manage posts, content and settings in this local workspace. Saves update the local site at once; production is unchanged." : isAdmin ? "Manage the website's posts, content and settings. Every save is live on the website at once." : "Write and publish articles for the JIS blog."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -207,7 +203,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
                 <CardDescription>{storage === "local" ? "Local website" : "Website"}</CardDescription>
               </CardHeader>
               <CardContent>
-                <LiveStatus state={status} />
+                <LiveStatus storage={storage} />
               </CardContent>
             </Card>
           </>

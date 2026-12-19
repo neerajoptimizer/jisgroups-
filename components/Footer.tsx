@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Building2, Clock, Mail, MapPin, Phone } from "lucide-react";
-import { site, socialProfiles } from "@/lib/site";
+import { getSocialProfiles, site } from "@/lib/site";
 import { services } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
@@ -36,6 +36,7 @@ function Col({ title, links }: { title: string; links: { href: string; label: st
 }
 
 export function Footer() {
+  const socialProfiles = getSocialProfiles();
   return (
     <footer className="bg-ink-950 text-ink-300">
       <div className="border-b border-white/10">

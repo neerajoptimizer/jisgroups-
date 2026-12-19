@@ -2,7 +2,7 @@ import { CtaBand, Faq, PageHero } from "@/components/sections";
 import { services } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "FAQs — Security, Housekeeping & Manpower Outsourcing",
   description: "Answers to common questions about JIS security guard services, housekeeping, facility management, manpower outsourcing, pricing, compliance and deployment.",
   path: "/faq",

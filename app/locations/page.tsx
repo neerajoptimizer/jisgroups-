@@ -5,7 +5,7 @@ import { cities, regions } from "@/lib/locations";
 import { services } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Locations — Security & Housekeeping Services Across India",
   description:
     "JIS Group provides security guards, housekeeping and facility management services PAN India — Delhi NCR, Mumbai, Bengaluru, Hyderabad, Pune, Chennai, Kolkata and more.",

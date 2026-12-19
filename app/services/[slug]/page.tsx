@@ -1,15 +1,9 @@
 import { notFound } from "next/navigation";
 import { ServiceDetail } from "@/components/ServiceDetail";
-import { getService, services } from "@/lib/services";
+import { getService } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
-
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return services.map((s) => ({ slug: s.slug }));
-}
 
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;

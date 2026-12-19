@@ -1,0 +1,38 @@
+[Unit]
+Description=JIS Group website (Next.js server, renders pages from the content database)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jisgroup
+Group=jisgroup
+WorkingDirectory=/var/www/jis-group/current/web
+Environment=NODE_ENV=production
+Environment=PORT=3411
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_TELEMETRY_DISABLED=1
+# Shared with jis-group-api, which saves the admin's changes to it.
+Environment=CONTENT_DB_PATH=/var/lib/jis-group/content.db
+Environment=CONTENT_SEED_DIR=/var/www/jis-group/current/web/content
+# node:sqlite prints an experimental-feature notice on Node.js 22.
+Environment=NODE_OPTIONS=--disable-warning=ExperimentalWarning
+# No EnvironmentFile: the website needs none of the API's secrets.
+StateDirectory=jis-group
+StateDirectoryMode=0700
+# Optimised images are kept here across releases (web/.next/cache links to it).
+CacheDirectory=jis-group
+CacheDirectoryMode=0700
+ExecStart=/usr/bin/node /var/www/jis-group/current/web/server.js
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

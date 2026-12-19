@@ -8,18 +8,19 @@ Next.js 16 (App Router) + Tailwind CSS 4 + TypeScript website for **JIS Business
 npm install
 cp .env.example .env.local   # set NEXT_PUBLIC_SITE_URL; local forms need no mail provider
 npm run dev                  # website + Node API at http://localhost:3000
-npm run build               # static production files in out/
+npm run build                # production website server in .next/standalone
+npm start                    # run it (port 3000; see hosting/node/README.md for production)
 ```
 
 The development command compiles and starts the Node API on a private loopback port, then proxies
 `/api/admin/*`, `/api/captcha` and `/api/enquiry` through Next.js. Port 3000 must be free; use
 `http://localhost:3000` so the existing origin checks and secure session cookie work. Admin sign-in
 still requires your configured account and session secret; see [local admin setup](hosting/node/README.md#local-development).
-The local dashboard saves directly to this checkout's content and image files, without GitHub credentials.
-Local form submissions appear in the admin's private Enquiries inbox; notification emails are disabled locally.
-Restart the command after changing server code or environment values. Production builds remain static exports.
+The local dashboard saves to a local content database (`.jis-admin/content.db`), and the local website shows
+each save at once. Local form submissions appear in the admin's private Enquiries inbox; notification emails
+are disabled locally. Restart the command after changing server code or environment values.
 
-## Pages (≈320, all statically generated)
+## Pages (≈320, rendered by the Next.js server)
 
 | Route | Purpose |
 | --- | --- |
@@ -39,19 +40,23 @@ Restart the command after changing server code or environment values. Production
 - JSON-LD: `Organization`/`LocalBusiness`, `WebSite`, `Service` (with `areaServed` city), `BreadcrumbList`, `FAQPage`, `BlogPosting`
 - `sitemap.xml` (all ~311 URLs), `robots.txt`, web manifest, favicons
 - Internal-linking mesh: mega-menus, footer "popular searches", nearby-city and other-service links on every local page
-- Fast: static HTML, `next/image` (AVIF/WebP), `next/font`, no client JS except header & forms
+- Fast (Largest Contentful Paint): pages render in about 10–30 ms from an in-memory copy of the content; images
+  are resized and converted to AVIF/WebP (the logo goes from 119 KB to about 1 KB, the hero photo from 190 KB to
+  under 30 KB); only the hero image is fetched first; one font is preloaded; Google Tag Manager loads after the page;
+  Nginx compresses text and serves built files with long-lived caching over HTTP/2
 
 ## Editing content
 
-Editable content is split between the dashboard's files and service/location definitions:
+Site settings and blog posts live in the content database and are edited in `/admin`. Services, industries
+and locations are defined in code:
 
-- `content/settings.json` — business/contact details, SEO, social links, page title overrides, registrations, clients, gallery, testimonials, banners and homepage highlights; editable in `/admin`
-- `lib/site.ts` — reads these settings for the public website and enquiry emails; navigation remains defined here
-- `lib/settings-schema.ts` — shared settings validation used by the build and admin forms/API
+- `content/settings.json` — the initial business/contact details, SEO, social links, page title overrides, registrations, clients, gallery, testimonials, banners and homepage highlights. An empty content database is filled from it once; after that, edit them in `/admin`
+- `lib/site.ts` — reads the settings from the content database for the website and enquiry emails; navigation is defined in `lib/site-data.ts`
+- `lib/settings-schema.ts` — shared settings validation used by the admin forms and API
 - `lib/services.ts` — services, roles, benefits, process, FAQs
 - `lib/industries.ts` — industries
 - `lib/locations.ts` — cities (add a city here → its city page + 6 service pages + sitemap entries are generated automatically)
-- `content/blog/*.md` — blog articles, written in the `/admin` dashboard (see below) or by hand; `lib/blog.ts` loads them
+- `content/blog/*.md` — the initial blog articles (also copied into an empty content database once); new and edited posts are written in the `/admin` dashboard, and `lib/blog.ts` loads them from the database
 - `lib/local.ts` — templates for city-specific copy
 
 ## Admin dashboard
@@ -63,20 +68,18 @@ not in the dashboard; optional authenticator-app two-step sign-in is available.
 
 The Markdown post editor has a live preview that matches the website. Images can be uploaded, pasted
 or dropped into the editor; they are resized in the browser. **Save draft** stores a post without showing
-it publicly; **Publish** makes it public in the local preview, or after deployment on the production site.
+it publicly; **Publish** makes it public at once.
 
-With `npm run dev`, saving writes `content/blog/<slug>.md`, `content/settings.json` and uploaded images
-directly to this checkout. Drafts stay out of the public blog; publishing makes the post available in the
-local preview. Local changes survive a restart, and `.jis-admin/` holds the ignored local activity data.
-No GitHub credentials or deployment are needed for this mode. Review these working-tree changes before
-committing them through the usual workflow.
+Every save goes to the content database (SQLite) on the server, and the website reads it on each request:
+a saved post, setting or image is on the website with the next page view, with no build or deployment.
+Saves are validated, a conflicting edit is refused instead of overwriting a newer one, and each save keeps
+the version it replaced and appears under **Activity**. Uploaded images are stored in the database too. A
+post's web address is fixed after its first save.
 
-On the production Node service, saving commits the same content files and images to `main` through the
-GitHub API. The configured GitHub Actions workflow then builds and deploys the site, and the dashboard shows when the saved commit
-is live. Settings are validated at build time. Both posts and settings require a successful rebuild and
-deployment before visitors see the change; saving does not modify the running static HTML directly.
-A post's web address is fixed after its first save. Production saves remain in Git history; local edits
-enter Git history when you commit them.
+With `npm run dev`, the dashboard uses a local database, `.jis-admin/content.db` (ignored by Git), first
+filled from `content/`. To start again from `content/`, stop the command and delete `.jis-admin/content.db*`.
+Dashboard changes are not written back to `content/` or Git: on the server, back up the database instead
+(see [content database](hosting/node/README.md#content-database)).
 
 Setup, role-specific account commands, optional 2FA and migration from the former blog-only accounts:
 [Node admin setup](hosting/node/README.md#admin-dashboard). The PHP and Cloudflare adapters currently
@@ -90,7 +93,7 @@ the service is sent automatically. They post to `/api/enquiry` (validation, hone
 to `/thank-you` after a confirmed successful response. The Node API first saves each valid submission to a
 private persistent inbox. Admins can search it, mark enquiries new/contacted/closed and add internal notes;
 editors cannot access it. Filter or select enquiries to export CSV, change statuses in bulk, save reply
-drafts and review reply history. The inbox works without GitHub, and changes do not require a website rebuild.
+drafts and review reply history. The inbox is stored separately from the website content.
 
 With `npm run dev`, enquiries are kept in the ignored `.jis-admin/enquiries/` directory and notifications
 are disabled. Production stores them outside the release directory, normally under
@@ -117,21 +120,21 @@ Node inbox unless a storage integration is added.
 ## Before going live
 
 - Set `NEXT_PUBLIC_SITE_URL` to the real domain and add the site to Google Search Console (verification in `/admin` → SEO, or the `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` fallback), then submit `/sitemap.xml`
-- Confirm the PIN code (the old site shows both 201307 and 201309) in `/admin` → Contact & location (`content/settings.json`)
+- Confirm the PIN code (the old site shows both 201307 and 201309) in `/admin` → Contact & location
 - Update the Google Business Profile with the same name, address and phone (NAP) used on the site
 
-## Hosting on cPanel / any Apache + PHP host
+## Hosting
 
-`npm run build` writes the static site to `out/`. Copy `out/` plus `hosting/php/` (its `.htaccess` and `api/`
-folder) into `public_html/`, then copy `api/config.sample.php` to `api/config.php` and fill it in. The PHP
-endpoints (`/api/captcha`, `/api/enquiry`) replace the Cloudflare Functions and send email with PHP `mail()`.
+The website is rendered by a Node.js server from the content database, so it needs a host that runs Node.js
+22.13 or newer. Static hosting (the former `out/` export, cPanel/Apache) is no longer supported; the PHP and
+Cloudflare adapters only provide the enquiry endpoints.
 
-## Hosting on the VPS
-
-The production domain is `https://jisgroup.in`. Nginx serves `out/` and forwards the form and dashboard
-API routes to a Node service. See [hosting/node/README.md](hosting/node/README.md) for build and runtime commands.
-The checked-in Nginx and systemd templates use `/var/www/jis-group/current`, port 3410, and
-`/etc/jis-group.env`. Keep runtime secrets outside the checkout. `next start` does not serve this static export.
+The production domain is `https://jisgroup.in`, on a VPS. Nginx forwards pages to the website server
+(`jis-group-web`, port 3411) and the form and dashboard API routes to the Node API (`jis-group-api`, port
+3410). Both use the content database `/var/lib/jis-group/content.db`. See
+[hosting/node/README.md](hosting/node/README.md) for setup and runtime commands. Keep runtime secrets in
+`/etc/jis-group.env`, outside the checkout.
 
 GitHub Actions builds and tests pull requests to `main`, then deploys pushes to `main` with health checks
-and rollback. See [GitHub Actions setup](hosting/node/github-actions.md) for the required repository secrets.
+and rollback. Only code changes are deployed this way; dashboard edits are live as soon as they are saved.
+See [GitHub Actions setup](hosting/node/github-actions.md) for the required repository secrets.

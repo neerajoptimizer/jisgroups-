@@ -72,7 +72,1088 @@
     "googleBusiness": ""
   },
   "pages": {
-    "items": []
+    "items": [
+      {
+        "path": "/privacy-policy",
+        "title": "Privacy Policy",
+        "description": ""
+      },
+      {
+        "path": "/terms",
+        "title": "Terms of Services",
+        "description": ""
+      },
+      {
+        "path": "/locations/hyderabad",
+        "title": "Security, Housekeeping Services in Hyderabad",
+        "description": "Verified, trained and supervised staff for offices, industries, hotels, hospitals, Institutions and across Hyderabad."
+      },
+      {
+        "path": "/services/security-guard-services/noida",
+        "title": "Security Services in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/greater-noida",
+        "title": "Security Guard in Greater Noida | JIS group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/delhi",
+        "title": "Security Guard Services in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/gurugram",
+        "title": "Security Guard Services in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/ghaziabad",
+        "title": "Security Guard Services in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/faridabad",
+        "title": "Security Guard Services in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/chandigarh",
+        "title": "Security Guard Services in Chandigarh",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/mohali",
+        "title": "Security Guard Services in MOhali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/ludhiana",
+        "title": "Security Guard Services in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/jaipur",
+        "title": "Security Guard Services in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/lucknow",
+        "title": "Security Guard Services in Lucknow | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/kanpur",
+        "title": "Security Guard Services in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/meerut",
+        "title": "Security Guard Services in Meerut | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/agra",
+        "title": "Security Guard Services in Agra | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/varanasi",
+        "title": "Security Services in Varanasi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/dehradun",
+        "title": "Security Guard Services in Dheradun | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/mumbai",
+        "title": "Security Guard in Services in Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/navi-mumbai",
+        "title": "Security Guard Services in Navi Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/thane",
+        "title": "Security Guard Services in Thane | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/pune",
+        "title": "Security Guard Services in Pune | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/nagpur",
+        "title": "Security Guard Services in Nagpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/ahmedabad",
+        "title": "Security Guard Services in Ahemdabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/surat",
+        "title": "Security Guard Services in Surat | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/vadodara",
+        "title": "Security Guard Services in Vadodara",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/goa",
+        "title": "Security Guard Services in Goa | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/bengaluru",
+        "title": "Security Guard Services in Bengaluru | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/hyderabad",
+        "title": "Security Guard Services in Hyderabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/chennai",
+        "title": "Security Guard Services in Chennai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/coimbatore",
+        "title": "Security Guard Services in Coimbatore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/kochi",
+        "title": "Security Guard Services in Kochi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/visakhapatnam",
+        "title": "Security Guard Services  in Visakhapatnam | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/vijayawada",
+        "title": "Security Guard Services in Vijaywada | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/kolkata",
+        "title": "Security Guard Services in Kolkata",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/bhubaneswar",
+        "title": "Security Guard Services in Bhubaneswar | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/patna",
+        "title": "Security Guard Services in Patna | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/ranchi",
+        "title": "Security Guard Services in Ranchi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/guwahati",
+        "title": "Security Guard Services in Guwahati | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/indore",
+        "title": "Security Guard Services in Indore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/bhopal",
+        "title": "Security Guard Services in Bhopal",
+        "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/raipur",
+        "title": "Security Guard Services in Raipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/noida",
+        "title": "Housekeeping Services in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/greater-noida",
+        "title": "Housekeeping Services in Greater Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/delhi",
+        "title": "Housekeeping Services in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/gurugram",
+        "title": "Housekeeping Services in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ghaziabad",
+        "title": "Housekeeping Services in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/faridabad",
+        "title": "Housekeeping Services in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/chandigarh",
+        "title": "Housekeeping Services in Chandigarh | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/mohali",
+        "title": "Housekeeping Services in Mohali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ludhiana",
+        "title": "Housekeeping Services in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/jaipur",
+        "title": "Housekeeping Services in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/lucknow",
+        "title": "Housekeeping Services in Lucknow | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/kanpur",
+        "title": "Housekeeping Services in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/meerut",
+        "title": "Housekeeping Services in Meerut | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/agra",
+        "title": "Housekeeping Services in Agra | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/varanasi",
+        "title": "Housekeeping Services in Varanasi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/dehradun",
+        "title": "Housekeeping Services in Dehradun | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/mumbai",
+        "title": "Housekeeping Services in Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/navi-mumbai",
+        "title": "Housekeeping Services in Navi Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/thane",
+        "title": "Housekeeping Services in Thane | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/pune",
+        "title": "Housekeeping Services in Pune | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/nagpur",
+        "title": "Housekeeping Services in Nagpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ahmedabad",
+        "title": "Housekeeping Services in Ahemdabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/surat",
+        "title": "Housekeeping Services in Surat | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/vadodara",
+        "title": "Housekeeping Services in Vadodara | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/goa",
+        "title": "Housekeeping Services in Goa | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bengaluru",
+        "title": "Housekeeping Services in Bengaluru | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/hyderabad",
+        "title": "Housekeeping Services in Hyderabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/chennai",
+        "title": "Housekeeping Services in Chennai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/coimbatore",
+        "title": "Housekeeping Services in Coimbatore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/kochi",
+        "title": "Housekeeping Services in Kochi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/visakhapatnam",
+        "title": "Housekeeping Services in Visakhapatnam | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/vijayawada",
+        "title": "Housekeeping Services in Vijayawada | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/kolkata",
+        "title": "Housekeeping Services in Kolkata | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bhubaneswar",
+        "title": "Housekeeping Services in Bhubaneswar | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/patna",
+        "title": "Housekeeping Services in Patna | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ranchi",
+        "title": "Housekeeping Services in Ranchi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/guwahati",
+        "title": "Housekeeping Services in Guwahati | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/indore",
+        "title": "Housekeeping Services in Indore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bhopal",
+        "title": "Housekeeping Services in Bhopal | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/raipur",
+        "title": "Housekeeping Services in Raipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/noida",
+        "title": "Facility Management Services in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/greater-noida",
+        "title": "Facility Management Services in Greater Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/delhi",
+        "title": "Facility Management Services in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/gurugram",
+        "title": "Facility Management Services in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/ghaziabad",
+        "title": "Facility Management Services in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/faridabad",
+        "title": "Facility Management Services in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/chandigarh",
+        "title": "Facility Management Services in Chandigarh | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/mohali",
+        "title": "Facility Management Services in Mohali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/ludhiana",
+        "title": "Facility Management Services in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/jaipur",
+        "title": "Facility Management Services in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/lucknow",
+        "title": "Facility Management Services in Lucknow | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/kanpur",
+        "title": "Facility Management Services in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/meerut",
+        "title": "Facility Management Services in Meerut | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/agra",
+        "title": "Facility Management  Services in Agra | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/varanasi",
+        "title": "Facility Management Services in Varanasi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/dehradun",
+        "title": "Facility Management Services in Dehradun | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/mumbai",
+        "title": "Facility management Services in Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/navi-mumbai",
+        "title": "Facility Management Services in Navi Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/thane",
+        "title": "Facility Management Services in Thane | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/pune",
+        "title": "Facility Management Services in Pune | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/nagpur",
+        "title": "Facility Management Services in Nagpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/ahmedabad",
+        "title": "Facility Management Services in Ahmedabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/surat",
+        "title": "Facility Management Services in Surat | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/vadodara",
+        "title": "Facility Management Services in Vadodara | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/goa",
+        "title": "Facility Management Services in Goa | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/bengaluru",
+        "title": "Facility Management Services in Bengaluru | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/hyderabad",
+        "title": "Facility Management Services in Hyderabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/chennai",
+        "title": "Facility Management Services in Chennai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/coimbatore",
+        "title": "Facility Management Services in Coimbatore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/kochi",
+        "title": "Facility Management Services in Kochi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/visakhapatnam",
+        "title": "Facility Management Services in Visakhapatnam | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/vijayawada",
+        "title": "Facility Management Services in Vijayawada | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/kolkata",
+        "title": "Facility Management Services in Kolkata | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/bhubaneswar",
+        "title": "Facility Management Services in Bhubaneswar | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/patna",
+        "title": "facility Management Services in Patna | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/ranchi",
+        "title": "Facility Management Services in Ranchi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/guwahati",
+        "title": "Facility Management Services in Guwahati | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/indore",
+        "title": "Facility Management Services in Indore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/bhopal",
+        "title": "Facility Management Services in Bhopal | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/raipur",
+        "title": "Facility Management Services in Raipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/noida",
+        "title": "Manpower Outsourcing Services in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/greater-noida",
+        "title": "Manpower Outsourcing Services in Greater Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/delhi",
+        "title": "Manpower Outsourcing Services in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/gurugram",
+        "title": "Manpower Outsourcing Services in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/ghaziabad",
+        "title": "Manpower Outsourcing Services in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/faridabad",
+        "title": "Manpower Outsourcing Services in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/chandigarh",
+        "title": "Manpower Outsourcing services in Chandigarh | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/mohali",
+        "title": "Manpower Outsourcing Services in Mohali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/ludhiana",
+        "title": "Manpower Outsourcing Services in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/jaipur",
+        "title": "Manpower Outsourcing Services in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/lucknow",
+        "title": "Manpower Outsourcing Services in Lucknow | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/kanpur",
+        "title": "Manpower Outsourcing Services in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/meerut",
+        "title": "Manpower Outsourcing Services in Meerut | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/agra",
+        "title": "Manpower Outsourcing Services in Agra | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/varanasi",
+        "title": "Manpower Outsourcing Services in Varanasi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/dehradun",
+        "title": "Manpower Outsourcing Services in Dehradun | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/mumbai",
+        "title": "Manpower Outsourcing Services in Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/navi-mumbai",
+        "title": "Manpower Outsourcing Services in Navi Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/thane",
+        "title": "Manpower Outsourcing Services in Thane | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/pune",
+        "title": "Manpower Outsourcing Services in Pune | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/nagpur",
+        "title": "Manpower Outsourcing Services in Nagpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/ahmedabad",
+        "title": "Manpower Outsourcing Services in Ahmedabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/surat",
+        "title": "Manpower Outsourcing Services in Surat | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/vadodara",
+        "title": "Manpower Outsourcing Services in Vadodara | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/goa",
+        "title": "Manpower Outsourcing Services in Goa | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/bengaluru",
+        "title": "Manpower Outsourcing Services in Bengaluru | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/hyderabad",
+        "title": "Manpower Outsourcing Services in Hyderabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/chennai",
+        "title": "Manpower Outsourcing Services in Chennai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/coimbatore",
+        "title": "Manpower Outsourcing Services in Coimbatore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/kochi",
+        "title": "Manpower Outsourcing Services in Kochi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/visakhapatnam",
+        "title": "Manpower Outsourcing Services in Visakhapatnam | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/vijayawada",
+        "title": "Manpower Outsourcing Services in Vijayawada | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/kolkata",
+        "title": "Manpower Outsourcing Services in Kolkata | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/bhubaneswar",
+        "title": "Manpower Outsourcing Services in Bhubaneswar | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/patna",
+        "title": "Manpower Outsourcing Services in Patna | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/ranchi",
+        "title": "Manpower Outsourcing Services in Ranchi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/guwahati",
+        "title": "Manpower Outsourcing Services in Guwahati | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/indore",
+        "title": "Manpower Outsourcing Services in Indore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/bhopal",
+        "title": "Manpower Outsourcing Services in Bhopal | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/manpower-outsourcing-services/raipur",
+        "title": "Manpower Outsourcing Services in Raipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/noida",
+        "title": "Lift Operator Services in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/greater-noida",
+        "title": "Lift Operator Services in Greater Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/delhi",
+        "title": "Lift Operators Services in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/gurugram",
+        "title": "Lift Operator Services in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ghaziabad",
+        "title": "Lift Operator Services in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/faridabad",
+        "title": "Lift Operator Services in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/chandigarh",
+        "title": "Lift Operator Services in Chandigarh | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/mohali",
+        "title": "Lift Operator Services in Mohali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ludhiana",
+        "title": "Lift Operator Services in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/jaipur",
+        "title": "Lift Operator Services in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/lucknow",
+        "title": "Lift Operator Services in Lucknow |  JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/kanpur",
+        "title": "Lift Operator Services in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/meerut",
+        "title": "Lift Operator Services in Meerut | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/agra",
+        "title": "Lift Operator Services in Agra | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/varanasi",
+        "title": "Lift Operator Services in Varanasi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/dehradun",
+        "title": "Lift Operator Services in Dheradun | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/mumbai",
+        "title": "Lift Operator Services in Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/navi-mumbai",
+        "title": "Lift Operator Services in Navi Mumbai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/thane",
+        "title": "Lift Operator Services in Thane | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/pune",
+        "title": "Lift Operator Services in Pune | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/nagpur",
+        "title": "Lift Operator Services in Nagpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ahmedabad",
+        "title": "Lift Operator Services in Ahmedabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/surat",
+        "title": "Lift Operator Services in Surat | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/vadodara",
+        "title": "Lift Operator Services in Vadodara | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/goa",
+        "title": "Lift Operator Services in Goa | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bengaluru",
+        "title": "Lift Operator Services in Bengaluru | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/hyderabad",
+        "title": "Lift Operator Services in Hyderabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/chennai",
+        "title": "Lift Operator Services in Chennai | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/coimbatore",
+        "title": "Lift Operator Services in Coimbatore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/kochi",
+        "title": "Lift Operator Services in Kochi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/visakhapatnam",
+        "title": "Lift Operator Services in Visakhapatnam | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/vijayawada",
+        "title": "Lift Operator Services in Vijayawada | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/kolkata",
+        "title": "Lift Operator Services in Kolkata | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bhubaneswar",
+        "title": "Lift Operator Services in Bhubaneswar | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/patna",
+        "title": "Lift Operator Services in Patna | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ranchi",
+        "title": "Lift Operator Services in Ranchi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/guwahati",
+        "title": "Lift Operator Services in Guwahati | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/indore",
+        "title": "Lift Operator Services in Indore | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bhopal",
+        "title": "Lift Operator Services in Bhopal | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/raipur",
+        "title": "Lift Operator Services in Raipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/noida",
+        "title": "Admin & Office Support Staff in Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/greater-noida",
+        "title": "Admin & Office Support Staff in Greater Noida | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/delhi",
+        "title": "Admin & Office Support Staff in Delhi | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/gurugram",
+        "title": "Admin & Office Support Staff in Gurugram | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/ghaziabad",
+        "title": "Admin & Office Support Staff in Ghaziabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/faridabad",
+        "title": "Admin & Office Support Staff in Faridabad | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/chandigarh",
+        "title": "Admin & Office Support Staff in Chandigarh | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/mohali",
+        "title": "Admin & Office Support Staff in Mohali | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/ludhiana",
+        "title": "Admini & Office Support Staff in Ludhiana | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/jaipur",
+        "title": "Admin & Office Support Staff in Jaipur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/lucknow",
+        "title": "Admin & Office Support Staff in Lucknow | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/kanpur",
+        "title": "Admin & Office Support Staff in Kanpur | JIS Group",
+        "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/meerut",
+        "title": "Admin & Office Support Staff in Meerut | JIS Group",
+        "description": ""
+      }
+    ]
   },
   "registrations": {
     "items": [

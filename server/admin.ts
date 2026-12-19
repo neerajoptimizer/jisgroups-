@@ -1,7 +1,7 @@
 import { normalizePost, serializePost, SLUG_RE, validatePost } from "../lib/blog-format";
 import { checkSettings, SECTIONS, serializeSettings, SETTINGS_PATH, settingsImages, UPLOAD_DIRS } from "../lib/settings-schema";
 import { accounts, adminConfigured, clearedCookie, sessionCookie, sessionUser, verifyPassword, verifyTotp, type Role } from "./admin-auth";
-import { createGitHubStore, StoreError, type AdminStore, type Upload } from "./content-store";
+import { StoreError, type AdminStore, type Upload } from "./admin-store";
 import { isAllowedOrigin, json as responseJson, type Env } from "./env";
 import { ENQUIRY_STATUSES, EnquiryStoreError, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReplyInput } from "../lib/enquiries";
 import { enquiriesCsv } from "./enquiry-csv";
@@ -13,6 +13,7 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 /**
  * /api/admin/* — the admin dashboard's API. Every route but login needs a session cookie;
  * settings and the activity log also need the admin role (editors only manage blog posts).
+ * Content is saved to the database the website renders from, so saves are live immediately.
  */
 
 /** Largest request body for an admin route: saves carry compressed images. */
@@ -27,7 +28,6 @@ const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/post": { methods: ["GET"] },
   "/save": { methods: ["POST"] },
   "/delete": { methods: ["POST"] },
-  "/deployed": { methods: ["GET"] },
   "/settings": { methods: ["GET", "POST"], role: "admin" },
   "/activity": { methods: ["GET"], role: "admin" },
   "/enquiries": { methods: ["GET"], role: "admin" },
@@ -93,7 +93,7 @@ function ipAllowed(env: Env, ip: string) {
   });
 }
 
-/** Detects the real image type from its first bytes, so a renamed HTML/SVG file cannot be committed. */
+/** Detects the real image type from its first bytes, so a renamed HTML/SVG file cannot be stored. */
 function imageType(base64: string): "png" | "jpg" | "webp" | null {
   let head: Uint8Array;
   try {
@@ -121,21 +121,15 @@ function readImages(raw: unknown, referenced: (path: string) => boolean, scope: 
     if (!ext || !data || data.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return "An image is too large or invalid (JPG, PNG or WebP up to 3 MB).";
     const type = imageType(data);
     if (!type || (ext === "jpeg" ? "jpg" : ext) !== type) return "An uploaded file is not the image type its name says.";
-    if (referenced(path) && !out.some((u) => u.repoPath === `public${path}`)) out.push({ repoPath: `public${path}`, base64: data });
+    if (referenced(path) && !out.some((u) => u.path === path)) out.push({ path, base64: data });
   }
   return out;
 }
 
 function storeFailure(e: unknown) {
-  if (e instanceof StoreError) {
-    if (!e.fromGitHub) return json({ error: e.message }, e.status);
-    if (e.status === 401 || e.status === 403)
-      return json({ error: "GitHub refused the request. Check that ADMIN_GITHUB_TOKEN is valid and has Contents read & write access to the repository." }, 502);
-    if (e.status === 404) return json({ error: "The GitHub repository or branch was not found. Check ADMIN_GITHUB_REPO and ADMIN_GITHUB_BRANCH." }, 502);
-    if (e.status === 409 || e.status === 422) return json({ error: `GitHub rejected the change${e.message ? `: ${e.message}` : "."} Is the branch protected?` }, 502);
-  }
-  console.error("[admin] GitHub request failed", e instanceof Error ? `${e.name}: ${e.message}` : e);
-  return json({ error: "Could not reach GitHub. Please try again in a minute." }, 502);
+  if (e instanceof StoreError) return json({ error: e.message }, e.status);
+  console.error("[admin] Content database request failed", e instanceof Error ? `${e.name}: ${e.message}` : e);
+  return json({ error: "Could not read or save website content. Please try again." }, 503);
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -190,10 +184,10 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
   const user = await sessionUser(env, request);
   if (!user) return json({ error: "Your session has ended. Please sign in again." }, 401);
   if (spec.role === "admin" && user.role !== "admin") return json({ error: "Only administrators can do this." }, 403);
-  const store = injectedStore ?? createGitHubStore(env);
+  const store = injectedStore ?? null;
   if (route === "/me") return json({ user, publishing: !!store, storage: store?.mode ?? null, enquiries: !!enquiryStore }, 200, { "Cache-Control": "no-store" });
 
-  // Leads are private server data, available independently of GitHub publishing configuration.
+  // Leads are private server data, available independently of website content storage.
   if (route === "/enquiries" || route === "/enquiry" || route === "/enquiries/export.csv" || route === "/enquiries/bulk" || route === "/enquiry/reply") {
     const reply = (data: unknown, status = 200) => json(data, status, { "Cache-Control": "private, no-store", Pragma: "no-cache" });
     if (!enquiryStore) return reply({ error: "The enquiry inbox is not configured on this server." }, 503);
@@ -239,7 +233,7 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
       return reply({ error: "Could not read or save enquiries. Please try again." }, 503);
     }
   }
-  if (!store) return json({ error: "Publishing is not set up on the server (ADMIN_GITHUB_TOKEN, ADMIN_GITHUB_REPO)." }, 503);
+  if (!store) return json({ error: "The content database is not available on this server. Check the API log." }, 503);
 
   try {
     if (route === "/posts") return json({ posts: await store.listPosts() });
@@ -272,12 +266,12 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
 
     if (route === "/settings" && method === "GET") {
       const file = await store.getFile(SETTINGS_PATH);
-      if (!file) return json({ error: store.mode === "local" ? `${SETTINGS_PATH} is missing from this workspace.` : `${SETTINGS_PATH} is not in the repository yet. Deploy the version of the website that includes it first.` }, 404);
+      if (!file) return json({ error: "The site settings are missing from the content database." }, 404);
       let raw: unknown;
       try {
         raw = JSON.parse(file.text);
       } catch {
-        return json({ error: store.mode === "local" ? `${SETTINGS_PATH} is not valid JSON. Fix the local file first.` : `${SETTINGS_PATH} in the repository is not valid JSON. Fix it on GitHub first.` }, 502);
+        return json({ error: "The saved site settings are not valid JSON." }, 500);
       }
       const checked = checkSettings(raw);
       // An invalid file (edited by hand) still loads, with the problem shown so it can be fixed here.
@@ -294,7 +288,7 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
       const images = readImages(body.images, (p) => used.has(p), "settings");
       if (typeof images === "string") return json({ error: images }, 400);
 
-      // Name the changed sections in the commit, and skip a commit that would change nothing.
+      // Name the changed sections in the activity log, and skip a save that would change nothing.
       const currentSettings = await store.getFile(SETTINGS_PATH);
       if (!currentSettings || currentSettings.sha !== baseSha)
         return json({ error: "Someone else saved these settings after you opened them. Reload to see their changes." }, 409);
@@ -302,28 +296,18 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
       try {
         before = JSON.parse(currentSettings.text);
       } catch (e) {
-        if (e instanceof StoreError && e.status === 404) return json({ error: "Someone else saved these settings after you opened them. Reload to see their changes." }, 409);
         if (!(e instanceof SyntaxError)) throw e;
       }
       const changed = SECTIONS.filter((s) => JSON.stringify(before[s.id]) !== JSON.stringify(settings[s.id])).map((s) => s.title);
       if (!changed.length && !images.length) return json({ unchanged: true, sha: baseSha, settings });
       const message = `settings: update ${changed.join(", ") || "images"} (${user.name} via admin)`;
-      const saved = await store.saveFile({ path: SETTINGS_PATH, text: serializeSettings(settings), baseSha, images, message });
+      const saved = await store.saveFile({ path: SETTINGS_PATH, text: serializeSettings(settings), baseSha, images, message, user: user.name });
       return json({ ...saved, settings });
     }
 
-    if (route === "/activity") return json({ activity: await store.listActivity() });
-
-    // "/deployed": has the website caught up with a commit?
-    const target = url.searchParams.get("commit") || "";
-    const live = url.searchParams.get("live") || "";
-    if (!SHA_RE.test(target) || !SHA_RE.test(live)) return json({ error: "Invalid request." }, 400);
-    return json({ live: await store.isDeployed(target, live) });
+    // "/activity": recent content changes, newest first.
+    return json({ activity: await store.listActivity() });
   } catch (e) {
-    if (store.mode === "local" && !(e instanceof StoreError)) {
-      console.error("[admin] Local content request failed", e instanceof Error ? e.message : e);
-      return json({ error: "Could not read or save local content. Check the workspace files and permissions." }, 500);
-    }
     return storeFailure(e);
   }
 }

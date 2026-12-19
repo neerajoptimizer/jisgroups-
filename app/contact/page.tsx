@@ -5,13 +5,14 @@ import { site } from "@/lib/site";
 import { WhatsAppIcon } from "@/components/WhatsApp";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: `Contact Us — Call ${site.phone}`,
   description: `Contact ${site.name}, ${site.address.full}. Call or WhatsApp ${site.phone}, or email ${site.emails[0]} for security, housekeeping and facility management services.`,
   path: "/contact",
 });
 
-const cards = [
+/** Built per request from the saved contact details. */
+const contactCards = () => [
   { icon: Phone, title: "Call us (Sales)", lines: [site.phone], href: site.phoneHref },
   { icon: WhatsAppIcon, title: "WhatsApp us", lines: [site.whatsapp], href: site.whatsappHref },
   { icon: Building2, title: "Head Office (Operations)", lines: [site.officePhone], href: site.officePhoneHref },
@@ -27,6 +28,7 @@ const cards = [
 ];
 
 export default function ContactPage() {
+  const cards = contactCards();
   return (
     <>
       <PageHero

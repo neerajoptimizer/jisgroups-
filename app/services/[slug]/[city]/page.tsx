@@ -1,17 +1,11 @@
 import { notFound } from "next/navigation";
 import { ServiceDetail } from "@/components/ServiceDetail";
-import { getService, services } from "@/lib/services";
-import { cities, getCity } from "@/lib/locations";
+import { getService } from "@/lib/services";
+import { getCity } from "@/lib/locations";
 import { buildMetadata } from "@/lib/seo";
 import { site } from "@/lib/site";
 
 type Props = { params: Promise<{ slug: string; city: string }> };
-
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return services.flatMap((s) => cities.map((c) => ({ slug: s.slug, city: c.slug })));
-}
 
 export async function generateMetadata({ params }: Props) {
   const { slug, city: citySlug } = await params;

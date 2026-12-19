@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import MDEditor, { commands, insertTextAtPosition, type ICommand } from "@uiw/react-md-editor/nohighlight";
-import { ArrowLeft, CircleAlert, CircleCheck, Clock3, ExternalLink, ImagePlus, Images, Loader2, RefreshCw, Upload } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, ExternalLink, ImagePlus, Images, Loader2, RefreshCw, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,7 @@ const blank = (user: string): PostFile => ({
 const COVER_FOLDERS = ["blog", "gallery", "banners"];
 
 export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: string) => void }) {
-  const { user, services, library, navigate, sessionExpired, trackDeploy, deploy, storage, refreshLocalContent } = useAdmin();
+  const { user, services, library, navigate, sessionExpired, storage, refreshContent } = useAdmin();
   const local = storage === "local";
   const [loading, setLoading] = useState(!!slug);
   const [loadError, setLoadError] = useState("");
@@ -60,9 +60,8 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
   const [saved, setSaved] = useState(() => snapshot(blank(user.name), ""));
   const [busy, setBusy] = useState<"" | "draft" | "publish">("");
   const [error, setError] = useState("");
-  const [lastCommit, setLastCommit] = useState("");
-  const [draftNotice, setDraftNotice] = useState(false);
-  const [localNotice, setLocalNotice] = useState("");
+  /** What the last save did. `live`: the post is on the website now. */
+  const [notice, setNotice] = useState<{ text: string; live: boolean } | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
   const [preview, setPreview] = useState<"live" | "edit">("live");
@@ -174,14 +173,13 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
     if (published && draft && !confirm(`Move this post to drafts? It will be removed from the ${local ? "local " : ""}website.`)) return;
     setBusy(draft ? "draft" : "publish");
     setError("");
-    setDraftNotice(false);
-    setLocalNotice("");
+    setNotice(null);
     try {
       const images = await encodeImages(pending.current, (p) => post.image === p || post.body.includes(p));
       const r = await api<SaveResult>("/save", { isNew, baseSha, post, images });
       images.forEach((u) => pending.current.delete(u.path));
       const tags = post.tags.join(", ");
-      const changesSite = !draft || published;
+      const wasPublished = published;
       setForm(post);
       setTagsText(tags);
       setSaved(snapshot(post, tags));
@@ -189,16 +187,14 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
       setIsNew(false);
       setPublished(!draft);
       onSaved(post.slug);
-      if (changesSite && r.commit) {
-        setLastCommit(r.commit);
-        trackDeploy(r.commit, `“${post.title}”`, draft ? undefined : `/blog/${post.slug}`);
-      }
-      if (local) {
-        setLastCommit("");
-        setLocalNotice(draft ? "Draft saved locally. It is hidden from the local blog. Production is unchanged." : "Post saved locally. Open the local site to review it. Production is unchanged.");
-        refreshLocalContent();
-      }
-      setDraftNotice(!local && !changesSite);
+      // The website renders from the same database, so the change is already live.
+      const site = local ? "the local site" : "the website";
+      setNotice(
+        !draft
+          ? { live: true, text: local ? "Saved and live on the local site. Production is unchanged." : "Saved and live on the website." }
+          : { live: false, text: wasPublished ? `Moved to drafts. The post is no longer on ${site}.` : `Draft saved. It is not visible on ${site} until you publish it.` },
+      );
+      refreshContent();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         sessionExpired();
@@ -228,7 +224,6 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
 
   const coverSrc = form.image ? imageSrc(form.image) : "";
   const saving = busy !== "";
-  const ourDeploy = !local && deploy && deploy.commit === lastCommit ? deploy : null;
   const library_ = COVER_FOLDERS.flatMap((f) => library[f] || []);
 
   return (
@@ -276,19 +271,23 @@ export function PostEditor({ slug, onSaved }: { slug?: string; onSaved: (slug: s
             <AlertTitle>{error}</AlertTitle>
           </Alert>
         )}
-        {draftNotice && (
-          <Alert>
-            <CircleCheck className="text-green-600" />
-            <AlertTitle>Draft saved. It is not visible on the website until you publish it.</AlertTitle>
-          </Alert>
-        )}
-        {localNotice && (
-          <Alert className="border-green-200 bg-green-50 text-green-900">
-            <CircleCheck />
-            <AlertTitle>{localNotice}</AlertTitle>
-          </Alert>
-        )}
-        {ourDeploy && <DeployBanner state={ourDeploy.state} slug={form.slug} />}
+        {notice &&
+          (notice.live ? (
+            <Alert className="border-green-200 bg-green-50 text-green-900">
+              <CircleCheck />
+              <AlertTitle className="flex flex-wrap items-center gap-2">
+                {notice.text}
+                <a href={`/blog/${form.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+                  View post <ExternalLink className="size-3.5" />
+                </a>
+              </AlertTitle>
+            </Alert>
+          ) : (
+            <Alert>
+              <CircleCheck className="text-green-600" />
+              <AlertTitle>{notice.text}</AlertTitle>
+            </Alert>
+          ))}
       </div>
 
       <fieldset disabled={saving} aria-busy={saving} className="grid min-w-0 gap-6 lg:grid-cols-12">
@@ -528,35 +527,5 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
-  );
-}
-
-function DeployBanner({ state, slug }: { state: "waiting" | "live" | "slow" | "unknown"; slug: string }) {
-  if (state === "live")
-    return (
-      <Alert className="border-green-200 bg-green-50 text-green-900">
-        <CircleCheck />
-        <AlertTitle className="flex flex-wrap items-center gap-2">
-          Saved and live on the website.
-          <a href={`/blog/${slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
-            View post <ExternalLink className="size-3.5" />
-          </a>
-        </AlertTitle>
-      </Alert>
-    );
-  if (state === "waiting")
-    return (
-      <Alert>
-        <Loader2 className="animate-spin text-primary" />
-        <AlertTitle>Saved. Updating the website — this usually takes 3–5 minutes. You can keep working or close this page.</AlertTitle>
-      </Alert>
-    );
-  return (
-    <Alert className="border-amber-200 bg-amber-50 text-amber-900">
-      <Clock3 />
-      <AlertTitle>
-        {state === "slow" ? "Saved, but the website has not updated after 25 minutes. Check the deployment in GitHub Actions." : "Saved. The website will show it after the next deployment."}
-      </AlertTitle>
-    </Alert>
   );
 }

@@ -27,7 +27,7 @@ const ON_SITE: Partial<Record<SectionId, string>> = {
 /** Format errors can be edited here; broken containers need restoring before forms can read them. */
 export function settingsShapeError(file: SettingsFile, storage?: StorageMode): string | null {
   const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
-  const invalid = () => `The saved settings have a missing or invalid section${file.problem ? ` (${file.problem.section}: ${file.problem.message})` : ""}. Restore the structure of content/settings.json in the ${storage === "local" ? "local workspace" : "repository"}, then try again.`;
+  const invalid = () => `The saved settings have a missing or invalid section${file.problem ? ` (${file.problem.section}: ${file.problem.message})` : ""}. Restore the settings in the ${storage === "local" ? "local workspace's" : "website's"} content database (or ask the developer to), then try again.`;
   if (!record(file.settings)) return invalid();
   for (const section of SECTIONS) {
     const value: unknown = file.settings[section.id];
@@ -156,7 +156,7 @@ function SectionForm({ section, file }: { section: Section; file: SettingsFile }
       const value = r.settings[section.id] as unknown as Record<string, unknown>;
       setDraft(value);
       setSaved(JSON.stringify(value));
-      setNotice(r.unchanged ? "Nothing changed, so no files were updated." : storage === "local" ? "Saved locally. Refresh the local site to review your changes. Production is unchanged." : "Saved. The website updates in a few minutes.");
+      setNotice(r.unchanged ? "Nothing changed, so nothing was saved." : storage === "local" ? "Saved. The local site shows your changes now. Production is unchanged." : "Saved and live on the website.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         sessionExpired();

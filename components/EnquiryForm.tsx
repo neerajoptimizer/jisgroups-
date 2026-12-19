@@ -4,9 +4,9 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CircleCheck, Loader2, Phone, Send } from "lucide-react";
 import { enquiryContactKeys, repeatEnquiryMessage } from "@/lib/enquiry-contact";
-import { site } from "@/lib/site";
 import { trackContact, trackLead } from "@/lib/track";
-import { FormTrust } from "./TrustBadges";
+import { useSiteContact } from "./SiteContact";
+import { FormTrust } from "./FormTrust";
 
 type Variant = "dark" | "red" | "light";
 
@@ -74,6 +74,7 @@ export function EnquiryForm({
   businessQuote?: boolean;
   staffLabel?: string;
 }) {
+  const site = useSiteContact();
   const router = useRouter();
   const submitting = useRef(false);
   const submission = useRef<{ payload: string; id: string } | null>(null);

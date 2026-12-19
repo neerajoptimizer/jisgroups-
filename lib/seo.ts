@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { e164, pageSeo, seoSettings, site, socialProfiles } from "./site";
+import { e164, getPageSeo, getSocialProfiles, seoSettings, site } from "./site";
+import { SITE_URL } from "./site-data";
 
-export const absoluteUrl = (path = "/") => `${site.url}${path === "/" ? "" : path}`;
+export const absoluteUrl = (path = "/") => `${SITE_URL}${path === "/" ? "" : path}`;
 
 export function buildMetadata({
   title: defaultTitle,
@@ -20,8 +21,9 @@ export function buildMetadata({
 }): Metadata {
   const url = absoluteUrl(path);
   // Admins can replace any page's title and description from the dashboard (Settings → Page titles).
-  const title = pageSeo[path]?.title || defaultTitle;
-  const description = pageSeo[path]?.description || defaultDescription;
+  const override = getPageSeo(path);
+  const title = override?.title || defaultTitle;
+  const description = override?.description || defaultDescription;
   return {
     title,
     description,
@@ -40,10 +42,12 @@ export function buildMetadata({
   };
 }
 
-const orgId = `${site.url}/#organization`;
+const orgId = `${SITE_URL}/#organization`;
 const DAY_NAMES: Record<string, string> = { Mo: "Monday", Tu: "Tuesday", We: "Wednesday", Th: "Thursday", Fr: "Friday", Sa: "Saturday", Su: "Sunday" };
 
-export const organizationSchema = () => ({
+export const organizationSchema = () => {
+  const socialProfiles = getSocialProfiles();
+  return {
   "@context": "https://schema.org",
   "@type": ["Organization", "LocalBusiness", "ProfessionalService"],
   "@id": orgId,
@@ -95,7 +99,8 @@ export const organizationSchema = () => ({
   ],
   hasMap: site.mapLink,
   sameAs: socialProfiles.length ? socialProfiles.map((p) => p.url) : undefined,
-});
+  };
+};
 
 export const websiteSchema = () => ({
   "@context": "https://schema.org",
