@@ -1002,6 +1002,11 @@
         "path": "/services/lift-operator-services/surat",
         "title": "Lift Operator Services in Surat | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/vadodara",
+        "title": "Lift Operator Services in Vadodara | JIS Group",
+        "description": ""
       }
     ]
   },
