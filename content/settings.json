@@ -1012,6 +1012,11 @@
         "path": "/services/lift-operator-services/goa",
         "title": "Lift Operator Services in Goa | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bengaluru",
+        "title": "Lift Operator Services in Bengaluru | JIS Group",
+        "description": ""
       }
     ]
   },
