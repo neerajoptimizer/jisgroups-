@@ -382,6 +382,11 @@
         "path": "/services/housekeeping-services/thane",
         "title": "Housekeeping Services in Thane | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/pune",
+        "title": "Housekeeping Services in Pune | JIS Group",
+        "description": ""
       }
     ]
   },
