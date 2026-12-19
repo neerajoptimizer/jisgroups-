@@ -612,6 +612,11 @@
         "path": "/services/facility-management-services/goa",
         "title": "Facility Management Services in Goa | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/bengaluru",
+        "title": "Facility Management Services in Bengaluru | JIS Group",
+        "description": ""
       }
     ]
   },
