@@ -1017,6 +1017,11 @@
         "path": "/services/lift-operator-services/bengaluru",
         "title": "Lift Operator Services in Bengaluru | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/hyderabad",
+        "title": "Lift Operator Services in Hyderabad | JIS Group",
+        "description": ""
       }
     ]
   },
