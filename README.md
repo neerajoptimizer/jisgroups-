@@ -126,7 +126,7 @@ Node inbox unless a storage integration is added.
 ## Hosting
 
 The website is rendered by a Node.js server from the content database, so it needs a host that runs Node.js
-22.13 or newer. Static hosting (the former `out/` export, cPanel/Apache) is no longer supported; the PHP and
+22.12 or newer. Static hosting (the former `out/` export, cPanel/Apache) is no longer supported; the PHP and
 Cloudflare adapters only provide the enquiry endpoints.
 
 The production domain is `https://jisgroup.in`, on a VPS. Nginx forwards pages to the website server

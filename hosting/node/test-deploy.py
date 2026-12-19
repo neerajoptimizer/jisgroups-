@@ -31,6 +31,11 @@ class DeploymentTest(unittest.TestCase):
         self.env_file.write_text("CAPTCHA_SECRET=not-read-by-deployer\n")
         self.routes = self.root / "jis-group-routes.conf"
         self.routes.write_text("old routes\n")
+        # The VPS before its first website-server release: an API unit and no website unit.
+        self.units = self.root / "units"
+        self.units.mkdir()
+        (self.units / "jis-group-api.service").write_text("old api unit\n")
+        self.expected_units = {"jis-group-api.service": "old api unit\n"}
         self.cache = self.root / "cache"
         self.mode = self.root / "mode"
         self.mode.write_text("success")
@@ -44,7 +49,7 @@ args = sys.argv[5:]
 is_new = (site / "current").resolve().name != "previous-release"
 mode = mode_file.read_text()
 with calls.open("a") as f: f.write(" ".join(["systemctl", *args]) + "\\n")
-if args[0] == "cat" and mode == "web-unit-missing": sys.exit(1)
+if args[0] == "daemon-reload" and mode == "daemon-reload-fails" and calls.read_text().count("daemon-reload") == 1: sys.exit(1)
 if args[0] == "restart":
     with log.open("a") as f: f.write(("new" if is_new else "previous") + "\\n")
     if is_new and mode == "restart-fails": sys.exit(1)
@@ -55,8 +60,15 @@ sys.exit(0)
 import pathlib, sys
 mode_file, routes, calls = map(pathlib.Path, sys.argv[1:4])
 args = sys.argv[4:]
+mode = mode_file.read_text()
 with calls.open("a") as f: f.write(" ".join(["nginx", *args]) + "\\n")
-if mode_file.read_text() == "nginx-invalid" and routes.read_text() == "new routes\\n": sys.exit(1)
+if mode == "nginx-broken":
+    print("nginx: [emerg] unexpected end of file", file=sys.stderr)
+    sys.exit(1)
+if args == ["-T"]:
+    print("# configuration file /etc/nginx/nginx.conf:")
+    if mode != "nginx-without-routes": print(f"# configuration file {routes}:")
+if mode == "nginx-invalid" and routes.read_text() == "new routes\\n": sys.exit(1)
 ''', self.mode, self.routes, self.calls)
         self.fake_curl = self.make_command("curl", '''
 import json, pathlib, sys
@@ -93,6 +105,7 @@ else: print("<html>JIS</html>")
             "readonly SITE_ROOT=/var/www/jis-group": f"readonly SITE_ROOT={shlex.quote(str(self.site))}",
             "readonly ENV_FILE=/etc/jis-group.env": f"readonly ENV_FILE={shlex.quote(str(self.env_file))}",
             "readonly NGINX_ROUTES=/etc/nginx/snippets/jis-group-routes.conf": f"readonly NGINX_ROUTES={shlex.quote(str(self.routes))}",
+            "readonly UNIT_DIR=/etc/systemd/system": f"readonly UNIT_DIR={shlex.quote(str(self.units))}",
             "readonly CACHE_DIR=/var/cache/jis-group": f"readonly CACHE_DIR={shlex.quote(str(self.cache))}",
             "readonly SYSTEMCTL=/usr/bin/systemctl": f"readonly SYSTEMCTL={shlex.quote(str(self.fake_systemctl))}",
             "readonly NGINX=/usr/sbin/nginx": f"readonly NGINX={shlex.quote(str(self.fake_nginx))}",
@@ -100,6 +113,7 @@ else: print("<html>JIS</html>")
             "readonly NODE=/usr/bin/node": "readonly NODE=/usr/bin/true",
             "readonly CHOWN=/usr/bin/chown": "readonly CHOWN=/usr/bin/true",
             "readonly SLEEP=/usr/bin/sleep": "readonly SLEEP=/usr/bin/true",
+            "readonly JOURNALCTL=/usr/bin/journalctl": "readonly JOURNALCTL=/usr/bin/true",
             "readonly REQUIRE_ROOT=1": "readonly REQUIRE_ROOT=0",
         }
         for original, replacement in replacements.items():
@@ -127,6 +141,8 @@ else: print("<html>JIS</html>")
             "web/content/settings.json": b"{}",
             "web/node_modules/next/package.json": b"{}",
             "build/node/hosting/node/server.js": b"console.log('compiled API');\n",
+            "systemd/jis-group-web.service": b"web unit\n",
+            "systemd/jis-group-api.service": b"api unit\n",
             "nginx-routes.conf": routes,
             "RELEASE_SHA": release_sha.encode(),
         }
@@ -151,6 +167,8 @@ else: print("<html>JIS</html>")
         self.assertEqual((self.site / "current").resolve(), self.old)
         self.assertEqual(self.routes.read_text(), "old routes\n")
         self.assertFalse(list(self.routes.parent.glob("jis-group-routes.conf.incoming-*")))
+        units = {path.name: path.read_text() for path in self.units.iterdir()}
+        self.assertEqual(units, self.expected_units, "systemd units are back as they were")
 
     def call_log(self):
         return self.calls.read_text().splitlines() if self.calls.exists() else []
@@ -163,6 +181,13 @@ else: print("<html>JIS</html>")
         self.assertEqual((self.site / "current/RELEASE_SHA").read_text(), SHA)
         self.assertEqual(self.log.read_text().splitlines(), ["new"])
         self.assertIn("systemctl restart jis-group-web jis-group-api", self.call_log())
+        # The release's units are installed, loaded and enabled before the services restart.
+        self.assertEqual((self.units / "jis-group-web.service").read_text(), "web unit\n")
+        self.assertEqual((self.units / "jis-group-api.service").read_text(), "api unit\n")
+        self.assertEqual(sorted(path.name for path in self.units.iterdir()), ["jis-group-api.service", "jis-group-web.service"])
+        calls = self.call_log()
+        self.assertLess(calls.index("systemctl daemon-reload"), calls.index("systemctl restart jis-group-web jis-group-api"))
+        self.assertIn("systemctl enable --quiet jis-group-web.service jis-group-api.service", calls)
         # The matching Nginx routes are installed and loaded once both servers answer.
         self.assertEqual(self.routes.read_text(), "new routes\n")
         calls = self.call_log()
@@ -181,14 +206,57 @@ else: print("<html>JIS</html>")
         self.assertNotIn("systemctl reload nginx", self.call_log())
         self.assertNotIn("nginx -t -q", self.call_log())
 
-    def test_missing_website_service_stops_before_any_change(self):
-        self.mode.write_text("web-unit-missing")
+    def test_unchanged_units_do_not_reload_systemd(self):
+        (self.units / "jis-group-web.service").write_text("web unit\n")
+        (self.units / "jis-group-api.service").write_text("api unit\n")
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("systemctl daemon-reload", self.call_log())
+        self.assertIn("systemctl enable --quiet jis-group-web.service jis-group-api.service", self.call_log())
+
+    def test_unit_failure_restores_units_before_any_switch(self):
+        self.mode.write_text("daemon-reload-fails")
         result = self.deploy()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("jis-group-web.service", result.stderr)
+        self.assertIn("systemd units", result.stderr)
         self.assert_prior_release()
-        self.assertFalse(self.log.exists())
+        self.assertFalse(self.log.exists(), "no service was restarted")
         self.assertFalse((self.site / "releases" / RELEASE).exists())
+        self.assertEqual(self.call_log().count("systemctl daemon-reload"), 2, "units changed, then put back")
+
+    def test_rollback_removes_a_newly_added_website_unit(self):
+        self.mode.write_text("public-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        calls = self.call_log()
+        self.assertLess(calls.index("systemctl stop jis-group-web"), calls.index("systemctl disable --quiet jis-group-web.service"))
+        self.assertEqual(calls.count("systemctl daemon-reload"), 2)
+
+    def test_rollback_restores_a_changed_website_unit(self):
+        (self.units / "jis-group-web.service").write_text("operator's web unit\n")
+        self.expected_units["jis-group-web.service"] = "operator's web unit\n"
+        self.mode.write_text("public-fails")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assert_prior_release()
+        self.assertNotIn("systemctl disable --quiet jis-group-web.service", self.call_log())
+
+    def test_nginx_without_the_routes_file_changes_nothing(self):
+        self.mode.write_text("nginx-without-routes")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Nginx does not load", result.stderr)
+        self.assert_prior_release()
+        self.assertEqual(self.call_log(), ["nginx -T"], "stopped before systemd or Nginx changed")
+
+    def test_broken_nginx_configuration_changes_nothing(self):
+        self.mode.write_text("nginx-broken")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unexpected end of file", result.stderr, "Nginx's own error is shown")
+        self.assert_prior_release()
+        self.assertEqual(self.call_log(), ["nginx -T", "nginx -t -q"])
 
     def test_rejected_routes_restore_previous_routes_and_release(self):
         self.mode.write_text("nginx-invalid")
@@ -201,6 +269,7 @@ else: print("<html>JIS</html>")
         self.mode.write_text("public-fails")
         result = self.deploy()
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--- Last attempt of public_ready ---", result.stderr, "the log shows why")
         self.assert_prior_release()
         self.assertEqual(self.call_log().count("systemctl reload nginx"), 2, "new routes loaded, then the previous ones")
 
@@ -210,8 +279,13 @@ else: print("<html>JIS</html>")
         self.assertNotEqual(result.returncode, 0)
         self.assert_prior_release()
         calls = self.call_log()
+        # Stopped, units put back, then only the API restarted on the static release.
         stop = calls.index("systemctl stop jis-group-web")
-        self.assertEqual(calls[stop + 1], "systemctl restart jis-group-api")
+        restart = len(calls) - 1 - calls[::-1].index("systemctl restart jis-group-api")
+        reload = len(calls) - 1 - calls[::-1].index("systemctl daemon-reload")
+        self.assertLess(stop, reload)
+        self.assertLess(reload, restart)
+        self.assertNotIn("systemctl restart jis-group-web jis-group-api", calls[stop:])
 
     def test_rollback_to_server_release_restarts_both(self):
         (self.old / "web").mkdir()
@@ -247,7 +321,7 @@ else: print("<html>JIS</html>")
         self.assert_prior_release()
 
     def test_traversal_and_secret_files_are_rejected(self):
-        for name in ["web/../../escaped", "/escaped", "web/.env", "web/public/.htaccess", "web/.next/cache/images/x", "web/.next/.secret", "build/.env", "server/secrets", "out/index.html", "web/server.js"]:
+        for name in ["web/../../escaped", "/escaped", "web/.env", "web/public/.htaccess", "web/.next/cache/images/x", "web/.next/.secret", "build/.env", "server/secrets", "out/index.html", "web/server.js", "systemd/other.service", "systemd/jis-group-web.service"]:
             with self.subTest(name=name):
                 member = tarfile.TarInfo(name)
                 member.size = 1
@@ -277,6 +351,7 @@ else: print("<html>JIS</html>")
         self.mode.write_text("health-fails")
         result = self.deploy()
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--- Last attempt of servers_ready ---", result.stderr, "the log shows why")
         self.assert_prior_release()
         self.assertEqual(self.log.read_text().splitlines(), ["new", "previous"])
 

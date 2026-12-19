@@ -67,16 +67,18 @@ jobs:
           set -euo pipefail
           artifact_dir="$RUNNER_TEMP/jis-release"
           stage="$RUNNER_TEMP/jis-stage"
-          mkdir -p "$artifact_dir" "$stage/build"
+          mkdir -p "$artifact_dir" "$stage/build" "$stage/systemd"
           # web/: the self-contained Next.js server (scripts/assemble-standalone.mjs); build/node/: the API.
           cp -a .next/standalone "$stage/web"
           # The image cache the website test wrote: on the server, web/.next/cache links to the service's cache.
           rm -rf "$stage/web/.next/cache"
           cp -a build/node "$stage/build/node"
           cp hosting/node/nginx-routes.conf "$stage/nginx-routes.conf"
+          # deploy.sh installs these units when they are new or changed.
+          cp hosting/node/jis-group-web.service hosting/node/jis-group-api.service "$stage/systemd/"
           printf '%s\n' "$GITHUB_SHA" > "$stage/RELEASE_SHA"
           node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({sha: process.env.GITHUB_SHA}) + "\n")' "$stage/web/public/deployment.json"
-          tar -czf "$artifact_dir/release.tar.gz" -C "$stage" web build/node nginx-routes.conf RELEASE_SHA
+          tar -czf "$artifact_dir/release.tar.gz" -C "$stage" web build/node systemd nginx-routes.conf RELEASE_SHA
           cp hosting/node/deploy.sh "$artifact_dir/deploy.sh"
           cd "$artifact_dir"
           sha256sum release.tar.gz deploy.sh > SHA256SUMS

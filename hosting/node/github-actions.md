@@ -82,23 +82,26 @@ verified before upload and again on the VPS. Actions are pinned to commit hashes
 /var/www/jis-group/current -> releases/<commit>-<run-id>-<attempt>
 ```
 
-It locks deployment and checks that `jis-group-web` is installed and that Node.js
-supports `node:sqlite` (22.13 or newer). It then atomically switches `current`,
-restarts `jis-group-web` and `jis-group-api`, waits until both answer locally,
+It locks deployment and checks that Node.js loads `node:sqlite` (22.12 or newer)
+and that Nginx includes the routes file it installs.
+It installs the release's systemd units when they are new or changed (then
+`daemon-reload` and `enable`), atomically switches `current`, restarts
+`jis-group-web` and `jis-group-api`, waits until both answer locally,
 installs the release's Nginx routes when they changed (`nginx -t`, then a reload),
 and checks the site through local Nginx with HTTPS verification. If activation or
-these checks fail, it restores the previous release and routes and restarts the
-services. Besides the previous release, the five newest earlier ones are kept. The
+these checks fail, it restores the previous release, units and routes and
+restarts the services. Besides the previous release, the five newest earlier ones are kept. The
 final workflow step independently checks the public deployment marker, `/healthz`
 and captcha; external connectivity failures there report a failed run without
 undoing a healthy local deployment.
 
-The script leaves `/etc/jis-group.env`, the Nginx server blocks, the systemd units,
-the content database and TLS certificates untouched; only the routes file
-`/etc/nginx/snippets/jis-group-routes.conf` comes with each release. Keep mail,
-captcha and admin secrets in the existing server environment file; they do not
-belong in a build artifact or GitHub build variables. Changing a server block or
-a service unit remains a separate server operation.
+The script leaves `/etc/jis-group.env`, the Nginx server blocks, the content
+database and TLS certificates untouched; the routes file
+`/etc/nginx/snippets/jis-group-routes.conf` and the units
+`/etc/systemd/system/jis-group-{web,api}.service` come with each release, so change
+them in the repository. Keep mail, captcha and admin secrets in the existing server
+environment file; they do not belong in a build artifact or GitHub build variables.
+Changing a server block remains a separate server operation.
 
 Configure the dashboard separately with `ADMIN_USERS`, `ADMIN_SESSION_SECRET` and optional `ADMIN_ALLOWED_IPS`.
 See [admin setup and legacy account migration](README.md#admin-dashboard). The account generator is
@@ -109,11 +112,11 @@ Dashboard saves go to the content database on the VPS and are live at once; they
 create no commits and need no GitHub token. Back the database up on the server
 ([content database](README.md#content-database)).
 
-The VPS needs Node.js 22.13+, Python 3, Bash, curl, tar, coreutils, findutils,
-diffutils, flock, systemd, Nginx, the existing site directories, the
-`jis-group-web` unit and a healthy current release. Moving from the static site
-needs a one-time setup first: see
-[moving the VPS from the static site](README.md#moving-the-vps-from-the-static-site-one-time).
+The VPS needs Node.js 22.12+ at `/usr/bin/node`, Python 3, Bash, curl, tar,
+coreutils, findutils, diffutils, flock, systemd, Nginx, the existing site
+directories and a healthy current release. See
+[moving the VPS from the static site](README.md#moving-the-vps-from-the-static-site-one-time)
+for the first deployment with the website server.
 
 ## Local validation
 
