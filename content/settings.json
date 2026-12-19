@@ -302,6 +302,11 @@
         "path": "/services/housekeeping-services/delhi",
         "title": "Housekeeping Services in Delhi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/gurugram",
+        "title": "Housekeeping Services in Gurugram | JIS Group",
+        "description": ""
       }
     ]
   },
