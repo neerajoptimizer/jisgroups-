@@ -477,6 +477,11 @@
         "path": "/services/housekeeping-services/indore",
         "title": "Housekeeping Services in Indore | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bhopal",
+        "title": "Housekeeping Services in Bhopal | JIS Group",
+        "description": ""
       }
     ]
   },
