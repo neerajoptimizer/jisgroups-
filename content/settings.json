@@ -157,6 +157,11 @@
         "path": "/services/security-guard-services/agra",
         "title": "Security Guard Services in Agra | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/varanasi",
+        "title": "Security Services in Varanasi | JIS Group",
+        "description": ""
       }
     ]
   },
