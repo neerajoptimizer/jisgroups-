@@ -367,6 +367,11 @@
         "path": "/services/housekeeping-services/dehradun",
         "title": "Housekeeping Services in Dehradun | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/mumbai",
+        "title": "Housekeeping Services in Mumbai | JIS Group",
+        "description": ""
       }
     ]
   },
