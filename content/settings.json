@@ -992,6 +992,11 @@
         "path": "/services/lift-operator-services/nagpur",
         "title": "Lift Operator Services in Nagpur | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/ahmedabad",
+        "title": "Lift Operator Services in Ahmedabad | JIS Group",
+        "description": ""
       }
     ]
   },
