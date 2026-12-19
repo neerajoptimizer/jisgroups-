@@ -452,6 +452,11 @@
         "path": "/services/housekeeping-services/kolkata",
         "title": "Housekeeping Services in Kolkata | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bhubaneswar",
+        "title": "Housekeeping Services in Bhubaneswar | JIS Group",
+        "description": ""
       }
     ]
   },
