@@ -1067,6 +1067,11 @@
         "path": "/services/lift-operator-services/ranchi",
         "title": "Lift Operator Services in Ranchi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/guwahati",
+        "title": "Lift Operator Services in Guwahati | JIS Group",
+        "description": ""
       }
     ]
   },
