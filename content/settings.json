@@ -492,6 +492,11 @@
         "path": "/services/facility-management-services/noida",
         "title": "Facility Management Services in Noida | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/greater-noida",
+        "title": "Facility Management Services in Greater Noida | JIS Group",
+        "description": ""
       }
     ]
   },
