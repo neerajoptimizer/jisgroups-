@@ -202,6 +202,11 @@
         "path": "/services/security-guard-services/surat",
         "title": "Security Guard Services in Surat | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/security-guard-services/vadodara",
+        "title": "Security Guard Services in Vadodara",
+        "description": ""
       }
     ]
   },
