@@ -417,6 +417,11 @@
         "path": "/services/housekeeping-services/bengaluru",
         "title": "Housekeeping Services in Bengaluru | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/hyderabad",
+        "title": "Housekeeping Services in Hyderabad | JIS Group",
+        "description": ""
       }
     ]
   },
