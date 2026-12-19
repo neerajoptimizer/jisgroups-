@@ -352,6 +352,11 @@
         "path": "/services/housekeeping-services/meerut",
         "title": "Housekeeping Services in Meerut | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/agra",
+        "title": "Housekeeping Services in Agra | JIS Group",
+        "description": ""
       }
     ]
   },
