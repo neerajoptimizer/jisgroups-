@@ -1142,6 +1142,11 @@
         "path": "/services/admin-support-staff/lucknow",
         "title": "Admin & Office Support Staff in Lucknow | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/admin-support-staff/kanpur",
+        "title": "Admin & Office Support Staff in Kanpur | JIS Group",
+        "description": ""
       }
     ]
   },
