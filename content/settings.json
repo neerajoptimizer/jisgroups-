@@ -947,6 +947,11 @@
         "path": "/services/lift-operator-services/kanpur",
         "title": "Lift Operator Services in Kanpur | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/meerut",
+        "title": "Lift Operator Services in Meerut | JIS Group",
+        "description": ""
       }
     ]
   },
