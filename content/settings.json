@@ -957,6 +957,11 @@
         "path": "/services/lift-operator-services/agra",
         "title": "Lift Operator Services in Agra | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/varanasi",
+        "title": "Lift Operator Services in Varanasi | JIS Group",
+        "description": ""
       }
     ]
   },
