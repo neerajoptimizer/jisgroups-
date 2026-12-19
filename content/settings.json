@@ -337,6 +337,11 @@
         "path": "/services/housekeeping-services/jaipur",
         "title": "Housekeeping Services in Jaipur | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/lucknow",
+        "title": "Housekeeping Services in Lucknow | JIS Group",
+        "description": ""
       }
     ]
   },
