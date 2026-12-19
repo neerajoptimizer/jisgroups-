@@ -977,6 +977,11 @@
         "path": "/services/lift-operator-services/navi-mumbai",
         "title": "Lift Operator Services in Navi Mumbai | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/thane",
+        "title": "Lift Operator Services in Thane | JIS Group",
+        "description": ""
       }
     ]
   },
