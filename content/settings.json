@@ -1052,6 +1052,11 @@
         "path": "/services/lift-operator-services/kolkata",
         "title": "Lift Operator Services in Kolkata | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bhubaneswar",
+        "title": "Lift Operator Services in Bhubaneswar | JIS Group",
+        "description": ""
       }
     ]
   },
