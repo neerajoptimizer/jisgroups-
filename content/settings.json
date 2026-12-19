@@ -402,6 +402,11 @@
         "path": "/services/housekeeping-services/surat",
         "title": "Housekeeping Services in Surat | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/vadodara",
+        "title": "Housekeeping Services in Vadodara | JIS Group",
+        "description": ""
       }
     ]
   },
