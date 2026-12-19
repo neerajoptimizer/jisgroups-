@@ -292,6 +292,11 @@
         "path": "/services/housekeeping-services/noida",
         "title": "Housekeeping Services in Noida | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/greater-noida",
+        "title": "Housekeeping Services in Greater Noida | JIS Group",
+        "description": ""
       }
     ]
   },
