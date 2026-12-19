@@ -472,6 +472,11 @@
         "path": "/services/housekeeping-services/guwahati",
         "title": "Housekeeping Services in Guwahati | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/indore",
+        "title": "Housekeeping Services in Indore | JIS Group",
+        "description": ""
       }
     ]
   },
