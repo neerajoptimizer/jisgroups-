@@ -372,6 +372,11 @@
         "path": "/services/housekeeping-services/mumbai",
         "title": "Housekeeping Services in Mumbai | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/navi-mumbai",
+        "title": "Housekeeping Services in Navi Mumbai | JIS Group",
+        "description": ""
       }
     ]
   },
