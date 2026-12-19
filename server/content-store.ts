@@ -145,20 +145,27 @@ export type Upload = { repoPath: string; base64: string };
  * (null when absent) and may throw to refuse the commit. Retries when another commit lands first.
  */
 async function commit(g: Gh, filePath: string, message: string, changes: Change[], check: (current: string | null) => void) {
-  // Binary files become blobs once, however many attempts the ref update needs.
+  // Binary files become blobs once, however many attempts the ref update needs. A few upload at a
+  // time: faster than one by one, while each large upload keeps enough bandwidth for its timeout.
   const blobs = new Map<string, string>();
-  for (const c of changes.filter((c) => c.base64))
-    blobs.set(c.path, (await gh<{ sha: string }>(g, "POST", "/git/blobs", { content: c.base64, encoding: "base64" })).sha);
+  const binary = changes.filter((c) => c.base64);
+  for (let i = 0; i < binary.length; i += 4)
+    await Promise.all(
+      binary.slice(i, i + 4).map(async (c) => blobs.set(c.path, (await gh<{ sha: string }>(g, "POST", "/git/blobs", { content: c.base64, encoding: "base64" })).sha)),
+    );
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const head = (await gh<{ object: { sha: string } }>(g, "GET", `/git/ref/heads/${encPath(g.branch)}`)).object.sha;
-    const base = await gh<{ tree: { sha: string } }>(g, "GET", `/git/commits/${head}`);
-    let current: string | null = null;
-    try {
-      current = (await gh<{ sha: string }>(g, "GET", `/contents/${encPath(filePath)}?ref=${head}`)).sha;
-    } catch (e) {
-      if (!notFound(e)) throw e;
-    }
+    const [base, current] = await Promise.all([
+      gh<{ tree: { sha: string } }>(g, "GET", `/git/commits/${head}`),
+      gh<{ sha: string }>(g, "GET", `/contents/${encPath(filePath)}?ref=${head}`).then(
+        (f) => f.sha,
+        (e) => {
+          if (notFound(e)) return null;
+          throw e;
+        },
+      ),
+    ]);
     check(current);
     const tree = await gh<{ sha: string }>(g, "POST", "/git/trees", {
       base_tree: base.tree.sha,

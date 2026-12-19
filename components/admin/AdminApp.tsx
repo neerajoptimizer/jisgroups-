@@ -135,19 +135,25 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     let stopped = false;
+    // /deployment.json is a tiny static file, so it is polled often. The server (which asks GitHub)
+    // is only consulted when the live commit changes: the saved commit cannot go live otherwise.
+    let checkedLive = "";
     const finish = (state: Deploy["state"]) => !stopped && setDeploy((d) => (d && d.commit === commit ? { ...d, state } : d));
     const tick = async () => {
       try {
         const live = await liveCommit();
         if (!live) return finish("unknown");
-        if ((await api<{ live: boolean }>(`/deployed?commit=${commit}&live=${live}`)).live) return finish("live");
+        if (live !== checkedLive) {
+          if ((await api<{ live: boolean }>(`/deployed?commit=${commit}&live=${live}`)).live) return finish("live");
+          checkedLive = live;
+        }
       } catch {
         // Temporary network or GitHub hiccup: keep waiting.
       }
       if (Date.now() - started > 25 * 60_000) return finish("slow");
-      if (!stopped) timer = setTimeout(tick, 15_000);
+      if (!stopped) timer = setTimeout(tick, 4_000);
     };
-    timer = setTimeout(tick, 8_000);
+    timer = setTimeout(tick, 3_000);
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -377,7 +383,7 @@ function Crumbs({ route }: { route: Route }) {
 function DeployBadge({ deploy }: { deploy: Deploy | null }) {
   if (!deploy) return null;
   const tip: Record<Deploy["state"], string> = {
-    waiting: "Saved. The website is being rebuilt with your change — this usually takes 3–5 minutes.",
+    waiting: "Saved. The website is being rebuilt with your change — this usually takes 1–2 minutes.",
     live: "Your latest change is live on the website.",
     slow: "The website has not updated after 25 minutes. Check the deployment in GitHub Actions.",
     unknown: "Saved. The website will show it after the next deployment.",

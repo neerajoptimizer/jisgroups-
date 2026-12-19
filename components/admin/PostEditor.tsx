@@ -548,7 +548,7 @@ function DeployBanner({ state, slug }: { state: "waiting" | "live" | "slow" | "u
     return (
       <Alert>
         <Loader2 className="animate-spin text-primary" />
-        <AlertTitle>Saved. Updating the website — this usually takes 3–5 minutes. You can keep working or close this page.</AlertTitle>
+        <AlertTitle>Saved. Updating the website — this usually takes 1–2 minutes. You can keep working or close this page.</AlertTitle>
       </Alert>
     );
   return (

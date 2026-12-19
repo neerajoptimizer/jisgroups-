@@ -8,8 +8,13 @@ tested releases to the existing VPS at `https://jisgroup.in`.
 - Pushes to `main`: the same checks, then upload and deploy the tested artifact.
 - Manual **Run workflow**: select `main`. Other branches cannot deploy.
 - Blog posts and site settings saved in `/admin` arrive as commits on `main` and deploy the same way.
-- Runs for `main` are serialized without cancelling an active deployment. A run
-  whose commit is no longer the current `main` commit stops before deployment.
+- The deployment/rollback tests run in their own job, alongside the build.
+- Each push to `main` starts building at once, without waiting for an earlier run.
+  Only deployments are serialized: a waiting deployment is replaced by a newer one,
+  and an active one is never cancelled. A build that finishes after a newer save
+  still deploys if it is ahead of the live release, so each save goes live as soon
+  as its build is ready. A run the live site has already moved past (or whose
+  commit left `main`) skips deployment, so production never moves back.
 
 ## One-time GitHub configuration
 

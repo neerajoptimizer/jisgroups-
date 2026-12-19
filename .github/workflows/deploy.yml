@@ -10,8 +10,10 @@ on:
 permissions:
   contents: read
 
+# Pull requests: a newer push cancels the older check. Main: every save starts building at once,
+# without waiting for an earlier run; only the deploy job below is serialized.
 concurrency:
-  group: jis-group-${{ github.workflow }}-${{ github.ref }}
+  group: jis-group-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
@@ -51,11 +53,9 @@ jobs:
           npm run build
           npm run build:api
 
-      - name: Test API and deployment rollback
-        run: |
-          npm run test:api
-          bash -n hosting/node/deploy.sh
-          npm run test:deploy
+      # The deployment script's tests run alongside this job (deploy-script below).
+      - name: Test API
+        run: npm run test:api
 
       - name: Package tested release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -81,35 +81,78 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+  # Needs only Bash and Python, so it runs on its own runner instead of adding to the build's time.
+  deploy-script:
+    name: Test deployment rollback
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Test deployment rollback
+        run: |
+          bash -n hosting/node/deploy.sh
+          npm run test:deploy
+
   deploy:
     name: Deploy production
-    needs: build
+    needs: [build, deploy-script]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # One deployment at a time. A waiting deployment is replaced by a newer one; an active one is never cancelled.
+    concurrency:
+      group: jis-group-production-deploy
+      cancel-in-progress: false
     environment:
       name: production
       url: https://jisgroup.in
     steps:
+      # Deployments are serialized (above), so this check cannot race another deployment. The newest main
+      # commit always deploys. An earlier commit whose build finished after a newer save deploys too, when
+      # it is still ahead of the live release: each save goes live as soon as its build is ready, and
+      # production never moves back to an older commit.
+      - name: Skip a release the live site has moved past
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          main_sha="$(gh api "$repo/git/ref/heads/main" --jq .object.sha)"
+          deploy=false
+          reason='it is no longer part of main'
+          if [[ "$GITHUB_SHA" == "$main_sha" ]]; then
+            deploy=true
+          elif [[ "$(gh api "$repo/compare/$GITHUB_SHA...$main_sha" --jq .status)" == ahead ]]; then
+            reason='the live site already has this or a newer release'
+            live_sha="$(curl --fail --silent --show-error --retry 2 --max-time 20 -H 'Cache-Control: no-cache' https://jisgroup.in/deployment.json | jq -r '.sha // empty')" || live_sha=''
+            if [[ ! $live_sha =~ ^[0-9a-f]{40}$ ]]; then
+              reason='the live release could not be read; the newest commit will deploy'
+            elif [[ "$(gh api "$repo/compare/$live_sha...$GITHUB_SHA" --jq .status)" == ahead ]]; then
+              deploy=true
+            fi
+          fi
+          printf 'deploy=%s\n' "$deploy" >> "$GITHUB_OUTPUT"
+          if [[ $deploy != true ]]; then
+            echo "::notice::Deployment skipped: $reason."
+            printf 'Skipped `%s`: %s.\n' "$GITHUB_SHA" "$reason" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Download tested release
+        if: steps.gate.outputs.deploy == 'true'
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           merge-multiple: true
           path: release
 
-      - name: Require the current main commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          if [[ "$GITHUB_SHA" != "$main_sha" ]]; then
-            echo 'This run is no longer the current main commit; deployment skipped.' >&2
-            exit 1
-          fi
-
       - name: Upload and activate release
+        if: steps.gate.outputs.deploy == 'true'
         working-directory: release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -157,6 +200,7 @@ jobs:
           ssh "${ssh_options[@]}" -p "$VPS_PORT" "$target" "sudo -n bash '$remote_dir/deploy.sh' '$release_id' '$remote_dir/release.tar.gz' '$archive_sha'"
 
       - name: Verify public deployment
+        if: steps.gate.outputs.deploy == 'true'
         env:
           EXPECTED_SHA: ${{ github.sha }}
         run: |
