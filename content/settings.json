@@ -342,6 +342,11 @@
         "path": "/services/housekeeping-services/lucknow",
         "title": "Housekeeping Services in Lucknow | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/kanpur",
+        "title": "Housekeeping Services in Kanpur | JIS Group",
+        "description": ""
       }
     ]
   },
