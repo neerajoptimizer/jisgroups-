@@ -362,6 +362,11 @@
         "path": "/services/housekeeping-services/varanasi",
         "title": "Housekeeping Services in Varanasi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/dehradun",
+        "title": "Housekeeping Services in Dehradun | JIS Group",
+        "description": ""
       }
     ]
   },
