@@ -74,6 +74,11 @@
   "pages": {
     "items": [
       {
+        "path": "/privacy-policy",
+        "title": "Privacy Policy",
+        "description": ""
+      },
+      {
         "path": "/locations/hyderabad",
         "title": "Security, Housekeeping Services in Hyderabad",
         "description": "Verified, trained and supervised staff for offices, industries, hotels, hospitals, Institutions and across Hyderabad."
