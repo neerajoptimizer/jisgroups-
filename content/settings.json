@@ -502,6 +502,11 @@
         "path": "/services/facility-management-services/delhi",
         "title": "Facility Management Services in Delhi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/gurugram",
+        "title": "Facility Management Services in Gurugram | JIS Group",
+        "description": ""
       }
     ]
   },
