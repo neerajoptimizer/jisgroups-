@@ -357,6 +357,11 @@
         "path": "/services/housekeeping-services/agra",
         "title": "Housekeeping Services in Agra | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/varanasi",
+        "title": "Housekeeping Services in Varanasi | JIS Group",
+        "description": ""
       }
     ]
   },
