@@ -617,6 +617,11 @@
         "path": "/services/facility-management-services/bengaluru",
         "title": "Facility Management Services in Bengaluru | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/hyderabad",
+        "title": "Facility Management Services in Hyderabad | JIS Group",
+        "description": ""
       }
     ]
   },
