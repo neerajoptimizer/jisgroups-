@@ -1007,6 +1007,11 @@
         "path": "/services/lift-operator-services/vadodara",
         "title": "Lift Operator Services in Vadodara | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/goa",
+        "title": "Lift Operator Services in Goa | JIS Group",
+        "description": ""
       }
     ]
   },
