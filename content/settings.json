@@ -392,6 +392,11 @@
         "path": "/services/housekeeping-services/nagpur",
         "title": "Housekeeping Services in Nagpur | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/ahmedabad",
+        "title": "Housekeeping Services in Ahemdabad | JIS Group",
+        "description": ""
       }
     ]
   },
