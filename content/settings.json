@@ -1077,6 +1077,11 @@
         "path": "/services/lift-operator-services/indore",
         "title": "Lift Operator Services in Indore | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/bhopal",
+        "title": "Lift Operator Services in Bhopal | JIS Group",
+        "description": ""
       }
     ]
   },
