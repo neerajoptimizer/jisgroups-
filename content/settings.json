@@ -312,6 +312,11 @@
         "path": "/services/housekeeping-services/ghaziabad",
         "title": "Housekeeping Services in Ghaziabad | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/faridabad",
+        "title": "Housekeeping Services in Faridabad | JIS Group",
+        "description": ""
       }
     ]
   },
