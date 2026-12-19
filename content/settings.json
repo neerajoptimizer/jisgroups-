@@ -902,6 +902,11 @@
         "path": "/services/lift-operator-services/delhi",
         "title": "Lift Operators Services in Delhi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/gurugram",
+        "title": "Lift Operator Services in Gurugram | JIS Group",
+        "description": ""
       }
     ]
   },
