@@ -347,6 +347,11 @@
         "path": "/services/housekeeping-services/kanpur",
         "title": "Housekeeping Services in Kanpur | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/meerut",
+        "title": "Housekeeping Services in Meerut | JIS Group",
+        "description": ""
       }
     ]
   },
