@@ -1,8 +1,9 @@
-# Node VPS enquiry and admin API
+# Node VPS website server and API
 
-Serve the static Next.js `out/` directory with nginx. This small Node 22+ service
-runs the captcha, enquiry and admin dashboard handlers on loopback; it does not serve the
-website and needs no production npm dependencies.
+The website is rendered by the Next.js server (`jis-group-web`, the standalone build) from the content
+database, and this small Node service (`jis-group-api`) runs the captcha, enquiry and admin dashboard
+handlers. Both need Node.js 22.13 or newer, listen on loopback behind Nginx and share the content
+database: the API saves the admin's changes, and the website shows them with the next page view.
 
 ## Local development
 
@@ -10,7 +11,7 @@ Run `npm run dev` from the repository root to start both the website and this AP
 Next.js development environment files (`.env.development.local`, `.env.local`, `.env.development`,
 `.env`, in that order after existing process variables), compiles the API, starts it on an ephemeral
 `127.0.0.1` port, and starts Next.js at **http://localhost:3000**. Development-only rewrites forward
-admin, captcha and enquiry calls to the API; production builds still use `output: "export"`.
+admin, captcha and enquiry calls to the API, as Nginx does in production.
 
 Port 3000 must be free. The launcher deliberately passes an explicit port, so Next.js cannot silently
 switch to an origin rejected by the API. It binds to loopback; open the `localhost` address above,
@@ -30,18 +31,17 @@ generates one in memory for this run and logs that fact without printing it. It 
 environment file or generates an admin credential. An existing secret shorter than 32 characters is
 reported as a configuration error.
 
-The launcher enables **local content storage** for the dashboard. Authenticated saves write directly
-to this checkout's `content/settings.json`, `content/blog/*.md` and uploaded files under `public/images/`;
-they need no `ADMIN_GITHUB_*` configuration and make no GitHub requests. Changes survive a restart.
-Drafts stay out of the public blog; publishing makes them visible in the local preview. Reload the
-public page to see saved content. Review the resulting working-tree changes before committing them
-through your normal workflow.
+The launcher gives the website and the API one **local content database**, `.jis-admin/content.db`
+(ignored by Git). On first use it is filled from this checkout's `content/settings.json` and
+`content/blog/*.md`; after that, dashboard saves (uploaded images included) go to the database and the
+local website shows them with the next page view. Changes survive a restart. Drafts stay out of the public
+blog. To start again from `content/`, stop the launcher and delete `.jis-admin/content.db*`. Dashboard
+edits are not written back to `content/`; edit those files by hand to change the starting content of new
+installations.
 
-The local activity log is kept in the ignored `.jis-admin/` directory. The
-store rejects stale edits and paths outside its root, including symlinked content/image directories.
-The launcher supplies the private `JIS_ADMIN_LOCAL_ROOT` flag; the Node service accepts this storage
-mode only with `NODE_ENV=development`. Production retains its GitHub-backed publishing workflow.
-Local storage changes no account, role, origin or session checks.
+The launcher supplies the private `JIS_ADMIN_LOCAL_ROOT` flag, which the Node service accepts only with
+`NODE_ENV=development` (the dashboard then shows a "Local workspace" badge). Local storage changes no
+account, role, origin or session checks.
 
 Local form submissions are saved privately to the ignored `.jis-admin/enquiries/` directory and appear
 in the administrator's **Enquiries** tab. Local mode disables all email and webhook notifications, even
@@ -51,20 +51,23 @@ Submissions survive a restart and are never committed with website content. The 
 use temporary folders and fake services, and send no messages. The plain `npx next dev` command starts
 only the website; use `npm run dev` when testing the dashboard or forms.
 
-Run the local storage regression checks without touching this checkout's content:
+Run the regression checks without touching this checkout's content:
 
 ```sh
 npm run build:api
-npm run test:admin:local
-npm run test:enquiries
+npm run test:api      # API, admin dashboard, content database and enquiry checks
+npm run build
+npm run test:web      # the built website server and the API on one database
 ```
 
-These checks use real admin authentication and the real filesystem store in an isolated temporary
-folder. They cover persisted settings/posts/images/activity, actual API process restart, the production
-storage gate, draft/publish/delete behavior, concurrent conflicts, failed-save rollback, roles and unsafe
-paths. The enquiry checks cover persisted forms, retries, notification/write failures, admin-only
-access, search, status/notes, conflicts and actual process restart. `npm run test:api` runs both suites
-after the existing GitHub-backed API smoke checks. Every server fixture uses temporary private data.
+These checks use real admin authentication with temporary databases and folders. The content database
+checks cover seeding, saves of settings/posts/images, revisions, activity, no-op saves, conflicts,
+failed-save rollback, a second connection (as the website has), restarts, roles and unsafe input. The
+website checks start the built Next.js server and the API together and confirm that saves are on the
+website with the next request, uploaded images are served and optimised, drafts stay hidden, unknown
+addresses get the full 404 page and pages stay up without the database. The enquiry checks cover
+persisted forms, retries, notification/write failures, admin-only access, search, status/notes,
+conflicts and actual process restart. No messages are sent.
 
 ## Build and service setup
 
@@ -72,22 +75,32 @@ From the repository root:
 
 ```sh
 npm ci
-npm run build
-npx tsc -p hosting/node/tsconfig.json
+npm run build        # the website server, assembled in .next/standalone
+npm run build:api    # the API, in build/node
 npm run test:api
+npm run test:web
 ```
 
-Install the full `build/node/` tree and `out/` together in a release under
-`/var/www/jis-group/`, with `/var/www/jis-group/current` pointing at the active
-release. The supplied `jis-group-api.service` reads `/etc/jis-group.env` and runs:
+Each release is a folder under `/var/www/jis-group/releases/`, and `/var/www/jis-group/current` points at
+the active one. A release contains:
+
+- `web/`: the contents of `.next/standalone` (`server.js`, its `node_modules`, `.next/`, `public/` and
+  `content/`). Its `.next/cache` links to `/var/cache/jis-group`, so optimised images survive releases;
+- `build/node/`: the API;
+- `nginx-routes.conf`: the Nginx routes that match this release (see [Nginx](#nginx)).
+
+GitHub Actions builds this artifact and `deploy.sh` installs it ([GitHub Actions setup](github-actions.md)).
+The two systemd units in this folder run:
 
 ```sh
-/usr/bin/node /var/www/jis-group/current/build/node/hosting/node/server.js
+/usr/bin/node /var/www/jis-group/current/web/server.js                      # jis-group-web, 127.0.0.1:3411
+/usr/bin/node /var/www/jis-group/current/build/node/hosting/node/server.js  # jis-group-api, 127.0.0.1:3410
 ```
 
-After installing the unit in `/etc/systemd/system/`, run
-`sudo systemctl daemon-reload` and `sudo systemctl enable --now jis-group-api`.
-Restart `jis-group-api` when switching releases or changing its environment.
+Install both in `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and
+`sudo systemctl enable jis-group-web jis-group-api`. Deployments restart both. Restart `jis-group-api`
+after changing its environment. The website unit reads no environment file: it needs none of the API's
+secrets. `deploy.sh` checks that Node.js supports `node:sqlite` (22.13 or newer) before switching.
 
 The smoke scripts start isolated services on ephemeral ports with temporary private data directories.
 Delivery is disabled or mocked; no email or webhook messages are sent.
@@ -104,32 +117,31 @@ starting the service as the unprivileged `jisgroup` account. Set
 - `FORMSUBMIT_DISABLED=1` to disable the default FormSubmit fallback, which
   otherwise needs one-time inbox activation.
 
-`SMTP_*` variables are not used by these handlers. Configure the canonical origin
-with `NEXT_PUBLIC_SITE_URL` for both the static build and the service if needed.
-The shared handler accepts origins `https://jisgroup.in` and
-`https://www.jisgroup.in`.
+`SMTP_*` variables are not used by these handlers. The canonical origin, `NEXT_PUBLIC_SITE_URL`, is
+read when the website is built (the workflow sets `https://jisgroup.in`). The shared handler accepts
+origins `https://jisgroup.in` and `https://www.jisgroup.in`.
 
-Proxy only `/api/captcha`, `/api/enquiry` and `/api/admin/` to this service.
-Preserve the Origin header and overwrite forwarded IP headers; for example:
-
-```nginx
-location ~ ^/api/(captcha|enquiry)/?$ {
-    client_max_body_size 20k;
-    proxy_pass http://127.0.0.1:3410;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_set_header CF-Connecting-IP "";
-    proxy_connect_timeout 5s;
-    proxy_read_timeout 40s;
-}
-```
-
-The service additionally enforces a 20,000-byte limit for actual request bodies,
+The API additionally enforces a 20,000-byte limit for actual request bodies,
 including chunked requests (64 KiB for enquiry-note updates and 16 MB for post and settings saves,
 which carry images). It binds only to `127.0.0.1`, accepts forwarded IPs
-only from loopback, and limits each outgoing HTTP request to 10 seconds. Keep
-`/healthz` private; it reports process readiness, not delivery-provider status.
-Use systemd with a dedicated unprivileged user and `Restart=on-failure`.
+only from loopback, and limits each outgoing HTTP request to 10 seconds. Keep its
+`/healthz` (port 3410) private; it reports process readiness, not delivery-provider status. The
+website's public `https://jisgroup.in/healthz` answers 503 while the content database cannot be read.
+
+### Nginx
+
+`nginx.conf` holds the server blocks (TLS, HTTP/2, the `www` redirect) and includes
+`/etc/nginx/snippets/jis-group-routes.conf`. That routes file comes with each release: once both servers
+answer, `deploy.sh` installs the release's `nginx-routes.conf` there, checks it with `nginx -t` and
+reloads Nginx, and it puts the previous file back if the deployment rolls back. To change routes, edit
+`nginx-routes.conf` in the repository. The routes:
+
+- serve built browser files (`/_next/static/`, cached for a year) and the site's own images from disk;
+- send pages, `/_next/image`, uploaded images and `/admin` to the website server (port 3411);
+- send only `/api/captcha`, `/api/enquiry` and `/api/admin/` to the API (port 3410), keeping the Origin
+  header and overwriting forwarded IP headers;
+- compress text responses and add the security headers; the dashboard page also gets a strict
+  Content-Security-Policy and is never framed or indexed.
 
 ## Private enquiry inbox
 
@@ -154,8 +166,8 @@ instance, best effort).
 Only authenticated `admin` accounts can list, search or update enquiries in `/admin`. The inbox records
 the submitted fields, received time, notification outcome, status (`new`, `contacted`, `closed`) and
 internal notes. Stale edits are rejected so two admins cannot silently overwrite each other. Inbox access
-needs `ADMIN_USERS` and `ADMIN_SESSION_SECRET`, but no GitHub credentials. Enquiries and notes never enter
-the public content repository or static export.
+needs `ADMIN_USERS` and `ADMIN_SESSION_SECRET`. Enquiries and notes are kept apart from the website content
+and never enter Git or a release.
 
 Production storage is selected by the absolute `ENQUIRY_DATA_DIR` runtime variable. Its default is
 `/var/lib/jis-group/enquiries` on Linux, or `%ProgramData%\JISGroup\enquiries` on Windows. The supplied
@@ -165,7 +177,7 @@ Systemd creates the private parent directory for `jisgroup` and allows writes th
 symlinked directories and linked records.
 
 Install the updated unit and reload/restart it when enabling this feature on an existing server. Keep
-the directory outside `out/`, the release tree and Git. Back it up separately as private customer data;
+the directory outside the release tree and Git. Back it up separately as private customer data;
 switching or rolling back website releases must preserve it. The current adapter runs one Node API
 process per data directory; do not point multiple workers at the same directory. If you override the
 path under systemd, provision ownership and a narrowly scoped writable path in the unit as well.
@@ -210,9 +222,8 @@ have an unknown outcome. Check the provider or your mailbox before making a new 
 History preserves the attempt and its result across restarts. Incoming customer email replies are
 not downloaded or synced into this dashboard; read them in the receiving mailbox.
 
-Deploy the full `build/node/` tree alongside `out/`. nginx should serve only
-`out/`, with clean URL `.html` resolution and a real 404. Do not put source,
-environment files, or `build/node/` under the public document root.
+Nginx serves files only from the release's `web/public/` and `web/.next/static/`. Do not put source,
+environment files, databases or `build/node/` under them.
 
 For automatic deployment on pushes to `main`, see
 [GitHub Actions setup](github-actions.md).
@@ -222,12 +233,12 @@ For automatic deployment on pushes to `main`, see
 ## Admin dashboard
 
 `https://jisgroup.in/admin` manages blog posts, shared site content and private enquiries. Its API (`/api/admin/*`) runs in
-this Node service; the PHP and Cloudflare enquiry adapters do not implement it. Each content save commits
-to GitHub, triggering the normal static build and deployment on the configured deploy branch.
+this Node service; the PHP and Cloudflare enquiry adapters do not implement it. Each content save goes to
+the [content database](#content-database) and is on the website with the next page view.
 
 | Role | Permissions |
 | --- | --- |
-| `editor` | Create, edit, save drafts, publish and delete any blog post; check deployment status |
+| `editor` | Create, edit, save drafts, publish and delete any blog post |
 | `admin` | All editor permissions, plus shared site settings/content, the content activity log and the private enquiry inbox |
 
 Accounts are configured in the server environment, not created through the dashboard. Add these values
@@ -237,18 +248,10 @@ to `/etc/jis-group.env`:
   checkout on any computer with Node 22+ using the commands below.
 - `ADMIN_SESSION_SECRET`: at least 32 random characters, e.g. from `openssl rand -base64 48`.
   Sessions last 12 hours; changing this value signs everyone out.
-- `ADMIN_GITHUB_TOKEN`: a fine-grained personal access token with *Repository access* set to this
-  repository only and *Contents: Read and write* as its only permission. It can push to `main`,
-  which deploys the site, so guard it like the deployment key.
-- `ADMIN_GITHUB_REPO`: `neerajoptimizer/jisgroups-`.
-- `ADMIN_GITHUB_BRANCH`: optional, defaults to `main`. The supplied workflow deploys only `main`.
 - `ADMIN_ALLOWED_IPS`: optional, comma-separated exact IP addresses or IPv4 CIDR ranges, e.g.
   `203.0.113.7,198.51.100.0/24`. Empty permits sign-in from any network; a populated list restricts
   every admin API route, including sign-in. IPv6 addresses can be listed exactly; IPv6 CIDR ranges are
   not supported. Nginx must supply the real client address as shown above.
-
-`ADMIN_GITHUB_API` defaults to `https://api.github.com`; leave it unset in production. Tests use it to
-point at a local fake GitHub server.
 
 Generate an administrator and a blog editor with explicit roles:
 
@@ -282,27 +285,62 @@ the new configuration. The session cookie is `HttpOnly`, `Secure`, `SameSite=Str
 Cloudflare preview origins are refused by the admin API. Failed sign-ins are rate limited by IP and
 username.
 
-Nginx needs the `/api/admin/` block from `nginx-routes.conf` (larger body limit for images and a longer
-timeout while GitHub responds) and its `location = /admin` block, which serves the dashboard page with no
-caching, framing or indexing and a strict Content-Security-Policy. Copy the file to `/etc/nginx/snippets/jis-group-routes.conf`, then run
-`sudo nginx -t && sudo systemctl reload nginx`. Deployments do not change Nginx configuration.
-
-If `main` requires pull requests, the token's account needs the repository's approved exception for
-direct content commits; otherwise saves fail with a message that the branch is protected. The dashboard
-shows "Updating the website…" until `/deployment.json` reports a commit that includes the change.
+The dashboard's Nginx routes (a larger body limit for `/api/admin/` saves, which carry images, and the
+locked-down `/admin` page) come with each release; see [Nginx](#nginx).
 
 ### Settings and publishing
 
 Admins edit business/contact information, SEO defaults, social links, per-page titles/descriptions,
-registrations, homepage highlights, testimonials, client logos, gallery photos and banners. Settings
-are stored in the tracked `content/settings.json`; deploy the version containing this file before
-using the settings editor. Posts remain in `content/blog/*.md`, with images under `public/images/`.
+registrations, homepage highlights, testimonials, client logos, gallery photos and banners. Settings,
+posts and the images uploaded with them are stored in the content database. Each save is validated,
+saved with its images in one transaction and on the website with the next page view; the API detects
+conflicting edits instead of overwriting a newer save. Changing settings does not change runtime secrets,
+user accounts, or the canonical site URL (`NEXT_PUBLIC_SITE_URL`). Mail delivery destinations still use
+`ENQUIRY_TO_EMAIL` when configured.
 
-Each save commits the content and its new images together. The API detects conflicting edits instead
-of overwriting a newer save. A successful save means the commit exists; it becomes public only after
-the usual build and deployment succeeds. The build validates the settings and generates static HTML.
-Changing settings does not change runtime secrets, user accounts, or the canonical site URL
-(`NEXT_PUBLIC_SITE_URL`). Mail delivery destinations still use `ENQUIRY_TO_EMAIL` when configured.
+## Content database
+
+Site settings, blog posts and the images uploaded in the dashboard live in one SQLite file,
+`/var/lib/jis-group/content.db` (`CONTENT_DB_PATH` in both units), in the private state directory the two
+services share. `jis-group-api` writes it; `jis-group-web` reads it, keeps the current content in memory
+and re-reads only after a save, so pages render in milliseconds. Each save also keeps the version it
+replaced (table `revisions`) and an activity entry.
+
+- **First start:** an empty database is filled once from the release's `web/content/` (the repository's
+  `content/settings.json` and `content/blog/*.md`). After that `content/` is not read again.
+- **Releases and rollbacks** never change the database; a release only brings code.
+- **If the database cannot be opened**, the website keeps serving the last content it read (else the
+  release's `content/`), the enquiry form keeps working, `https://jisgroup.in/healthz` answers 503 and
+  dashboard saves are refused. See `journalctl -u jis-group-web -u jis-group-api`.
+- **Backups:** the database holds everything edited in the dashboard, and it is not in Git. Copy it with
+  SQLite while the services run (`sudo apt install sqlite3`), for example daily from root's crontab:
+
+  ```sh
+  # mkdir -m 700 -p /var/backups/jis-group first; crontab needs % written as \%.
+  15 3 * * * sqlite3 /var/lib/jis-group/content.db ".backup '/var/backups/jis-group/content-$(date +\%F).db'"
+  45 3 * * * find /var/backups/jis-group -name 'content-*.db' -mtime +30 -delete
+  ```
+
+  To restore one, stop `jis-group-web` and `jis-group-api`, copy it over `content.db` (and delete
+  `content.db-wal` and `content.db-shm`), `chown jisgroup:jisgroup` it, then start both services.
+
+## Moving the VPS from the static site (one time)
+
+Releases built before the website server were static pages (`out/`) that Nginx served itself. Before the
+first deployment with the website server:
+
+1. Check `node --version`: install Node.js 22.13 or newer if it is older.
+2. Copy `jis-group-web.service` and the updated `jis-group-api.service` from this folder to
+   `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable jis-group-web`.
+   Do not start the website service yet: the current release has no website server.
+3. Recommended: in the site's Nginx file, change both `listen 443 ssl;` pairs to the HTTP/2 lines in
+   `nginx.conf`, then run `sudo nginx -t && sudo systemctl reload nginx`.
+4. Remove `ADMIN_GITHUB_TOKEN`, `ADMIN_GITHUB_REPO` and `ADMIN_GITHUB_BRANCH` from `/etc/jis-group.env`
+   (no longer used) and delete that token on GitHub.
+5. Deploy (push to `main`). The deployment starts both services, installs the new Nginx routes and checks
+   the site through Nginx; if anything fails, it puts the static release and its routes back. The first
+   start fills the content database from `content/` on `main`, which holds every save made with the old
+   dashboard, so pull `main` before pushing.
 
 ### Migrating from the blog-only dashboard
 
@@ -314,8 +352,8 @@ The service no longer reads `BLOG_ADMINS` or `BLOG_GITHUB_*`, and the account co
    administrator). The existing PBKDF2 hash remains valid; simply renaming the variable without adding
    the role does not work. Rerun the new CLI when rotating passwords or adding 2FA; new passwords must
    meet its 12-character minimum.
-2. Rename `BLOG_GITHUB_TOKEN`, `BLOG_GITHUB_REPO` and `BLOG_GITHUB_BRANCH` to their `ADMIN_GITHUB_*`
-   equivalents. Keep the existing token value and repository/branch if their permissions are still correct.
+2. Remove `BLOG_GITHUB_TOKEN`, `BLOG_GITHUB_REPO` and `BLOG_GITHUB_BRANCH`: content is saved to the
+   content database, not to GitHub.
 3. Keep `ADMIN_SESSION_SECRET` (or rotate it to sign everyone out), optionally set `ADMIN_ALLOWED_IPS`,
    remove the obsolete variables, and restart `jis-group-api`. Existing sessions must sign in again
    because the new session format binds them to the account's role and credentials.

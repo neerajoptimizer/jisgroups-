@@ -16,18 +16,12 @@ import {
   StatsBar,
   WhyChoose,
 } from "@/components/sections";
-import { cities, getCity, nearbyCities } from "@/lib/locations";
+import { getCity, nearbyCities } from "@/lib/locations";
 import { cityFaqs, cityIntro } from "@/lib/local";
 import { services } from "@/lib/services";
 import { buildMetadata, serviceSchema } from "@/lib/seo";
 
 type Props = { params: Promise<{ city: string }> };
-
-export const dynamicParams = false;
-
-export function generateStaticParams() {
-  return cities.map((c) => ({ city: c.slug }));
-}
 
 export async function generateMetadata({ params }: Props) {
   const { city: slug } = await params;

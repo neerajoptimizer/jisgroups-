@@ -15,13 +15,13 @@ import {
   TestimonialBlock,
   WhyChoose,
 } from "@/components/sections";
-import { gallery, site } from "@/lib/site";
+import { getGallery, site } from "@/lib/site";
 import { cities, regions } from "@/lib/locations";
 import { getPosts } from "@/lib/blog";
 import { buildMetadata } from "@/lib/seo";
 import { TrustBadges, TrustStrip } from "@/components/TrustBadges";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Security, Housekeeping & Facility Management Services in India | JIS Group",
   description:
     "Hire verified security guards, housekeeping staff, lift operators and admin support across India. JIS Group — PAN India facility management & manpower outsourcing. Proposal in 24 hours, no placement fee.",
@@ -56,7 +56,7 @@ export default function HomePage() {
     <>
       {/* HERO */}
       <section className="relative isolate overflow-hidden bg-ink-950">
-        <Image src="/images/gallery/jis-team.jpg" alt="" fill priority sizes="100vw" className="-z-10 object-cover opacity-30" />
+        <Image src="/images/gallery/jis-team.jpg" alt="" fill preload fetchPriority="high" quality={50} sizes="100vw" className="-z-10 object-cover opacity-30" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-br from-ink-950 via-ink-950/95 to-brand-800/70" />
         <div className="container-x grid items-center gap-12 py-14 lg:grid-cols-12 lg:py-20">
           <div className="lg:col-span-7">
@@ -228,7 +228,7 @@ export default function HomePage() {
         <div className="container-x">
           <SectionHeading eyebrow="Gallery" title="Our Teams On Site" light text="Real JIS staff, real client sites — uniformed, trained and on duty." />
           <div className="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {gallery.slice(0, 8).map((g) => (
+            {getGallery().slice(0, 8).map((g) => (
               <div key={g.src} className="relative aspect-[4/5] overflow-hidden rounded-2xl">
                 <Image src={g.src} alt={g.alt} fill sizes="(min-width:1024px) 25vw, 50vw" className="object-cover transition duration-500 hover:scale-105" />
               </div>

@@ -3,16 +3,17 @@
 `.github/workflows/deploy.yml` builds this repository with Node 22 and publishes
 tested releases to the existing VPS at `https://jisgroup.in`.
 
-- Pull requests targeting `main`: production build, API compilation, API smoke
-  tests, and deployment/rollback tests. No production secrets or deployment.
+- Pull requests targeting `main`: production build, API compilation, API and
+  website server tests, and deployment/rollback tests. No production secrets or deployment.
 - Pushes to `main`: the same checks, then upload and deploy the tested artifact.
 - Manual **Run workflow**: select `main`. Other branches cannot deploy.
-- Blog posts and site settings saved in `/admin` arrive as commits on `main` and deploy the same way.
+- Blog posts and site settings saved in `/admin` do not go through this workflow: they are saved to
+  the content database on the server and are live at once. Only code changes are deployed here.
 - The deployment/rollback tests run in their own job, alongside the build.
 - Each push to `main` starts building at once, without waiting for an earlier run.
   Only deployments are serialized: a waiting deployment is replaced by a newer one,
-  and an active one is never cancelled. A build that finishes after a newer save
-  still deploys if it is ahead of the live release, so each save goes live as soon
+  and an active one is never cancelled. A build that finishes after a newer push
+  still deploys if it is ahead of the live release, so each push goes live as soon
   as its build is ready. A run the live site has already moved past (or whose
   commit left `main`) skips deployment, so production never moves back.
 
@@ -31,7 +32,7 @@ or use secrets on the `production` environment:
 
 Optional repository variables: `VPS_PORT` (defaults to `22`) and
 `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` (used only when the dashboard's Google verification field is
-empty). Google Tag Manager now comes from `/admin` → SEO (`content/settings.json`); the workflow's
+empty). Google Tag Manager now comes from `/admin` → SEO (the content database); the workflow's
 legacy `NEXT_PUBLIC_GTM_ID` environment value is no longer read by the site. The build origin is fixed
 to `https://jisgroup.in`.
 
@@ -69,8 +70,9 @@ Actions run have not been configured or verified from this machine.
 
 ## Release behavior
 
-The build artifact contains only `out/`, `build/node/`, and `RELEASE_SHA`.
-`out/deployment.json` identifies the deployed Git commit. A SHA-256 checksum is
+The build artifact contains only `web/` (the Next.js standalone server, assembled
+by `npm run build`), `build/node/` (the API), `nginx-routes.conf` and `RELEASE_SHA`.
+`web/public/deployment.json` identifies the deployed Git commit. A SHA-256 checksum is
 verified before upload and again on the VPS. Actions are pinned to commit hashes.
 
 `hosting/node/deploy.sh` validates the archive and installs it as a new release:
@@ -80,32 +82,38 @@ verified before upload and again on the VPS. Actions are pinned to commit hashes
 /var/www/jis-group/current -> releases/<commit>-<run-id>-<attempt>
 ```
 
-It locks deployment, atomically switches `current`, restarts `jis-group-api`, and
-checks the API plus the site through local Nginx with HTTPS verification. If
-activation or these checks fail, it restores the previous release and restarts
-the API. Earlier releases are retained. The final workflow step independently
-checks the public deployment marker and captcha; external connectivity failures
-there report a failed run without undoing a healthy local deployment.
+It locks deployment and checks that `jis-group-web` is installed and that Node.js
+supports `node:sqlite` (22.13 or newer). It then atomically switches `current`,
+restarts `jis-group-web` and `jis-group-api`, waits until both answer locally,
+installs the release's Nginx routes when they changed (`nginx -t`, then a reload),
+and checks the site through local Nginx with HTTPS verification. If activation or
+these checks fail, it restores the previous release and routes and restarts the
+services. Besides the previous release, the five newest earlier ones are kept. The
+final workflow step independently checks the public deployment marker, `/healthz`
+and captcha; external connectivity failures there report a failed run without
+undoing a healthy local deployment.
 
-The script leaves `/etc/jis-group.env`, Nginx configuration, systemd configuration,
-and TLS certificates untouched. Keep mail, captcha and admin secrets in the existing
-server environment file; they do not belong in a build artifact or GitHub build
-variables. Changing Nginx or the service unit remains a separate server operation.
+The script leaves `/etc/jis-group.env`, the Nginx server blocks, the systemd units,
+the content database and TLS certificates untouched; only the routes file
+`/etc/nginx/snippets/jis-group-routes.conf` comes with each release. Keep mail,
+captcha and admin secrets in the existing server environment file; they do not
+belong in a build artifact or GitHub build variables. Changing a server block or
+a service unit remains a separate server operation.
 
-Configure the dashboard separately with `ADMIN_USERS`, `ADMIN_SESSION_SECRET`,
-`ADMIN_GITHUB_TOKEN`, `ADMIN_GITHUB_REPO`, optional `ADMIN_GITHUB_BRANCH` and `ADMIN_ALLOWED_IPS`.
+Configure the dashboard separately with `ADMIN_USERS`, `ADMIN_SESSION_SECRET` and optional `ADMIN_ALLOWED_IPS`.
 See [admin setup and legacy account migration](README.md#admin-dashboard). The account generator is
 `npm run admin:user -- <username> --role admin|editor [--2fa]`; this is a local operator command,
 not a CI step. Runtime accounts can be editors (posts only) or admins (posts, settings and activity).
 
-Dashboard saves use the runtime GitHub token to commit `content/blog/*.md` or `content/settings.json`
-and associated images. The public site remains static: visitors see changes after this workflow's
-build and deployment succeeds, and the dashboard checks `/deployment.json` to report when they are live.
-Keep `ADMIN_GITHUB_BRANCH=main` for this workflow; another branch will not deploy automatically.
+Dashboard saves go to the content database on the VPS and are live at once; they
+create no commits and need no GitHub token. Back the database up on the server
+([content database](README.md#content-database)).
 
-The VPS needs Node 22+, Python 3, Bash, curl, tar, coreutils, flock, systemd, the
-existing site directories, and a healthy current release. These are already
-present on `payplus`.
+The VPS needs Node.js 22.13+, Python 3, Bash, curl, tar, coreutils, findutils,
+diffutils, flock, systemd, Nginx, the existing site directories, the
+`jis-group-web` unit and a healthy current release. Moving from the static site
+needs a one-time setup first: see
+[moving the VPS from the static site](README.md#moving-the-vps-from-the-static-site-one-time).
 
 ## Local validation
 
@@ -116,6 +124,7 @@ npm ci
 NEXT_PUBLIC_SITE_URL=https://jisgroup.in npm run build
 npm run build:api
 npm run test:api
+npm run test:web
 bash -n hosting/node/deploy.sh
 npm run test:deploy
 ```

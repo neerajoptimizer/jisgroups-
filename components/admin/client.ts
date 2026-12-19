@@ -5,13 +5,14 @@ import { slugify } from "@/lib/blog-format";
 import type { Problem, Settings, UploadDir } from "@/lib/settings-schema";
 
 export type Role = "admin" | "editor";
-export type StorageMode = "local" | "github" | null;
+/** Where saves go: the local preview database (npm run dev) or the website's content database. */
+export type StorageMode = "local" | "database" | null;
 export type User = { name: string; role: Role };
 export type ListedPost = Omit<PostMeta, "related"> & { sha: string };
-export type SaveResult = { commit?: string; sha: string; slug: string };
+export type SaveResult = { sha: string; slug: string };
 export type SettingsFile = { settings: Settings; sha: string; problem?: Problem };
-export type SettingsSaved = { settings: Settings; sha: string; commit?: string; unchanged?: boolean };
-export type Activity = { sha: string; message: string; date: string; author: string; url: string };
+export type SettingsSaved = { settings: Settings; sha: string; unchanged?: boolean };
+export type Activity = { sha: string; message: string; date: string; author: string };
 
 export class ApiError extends Error {
   status: number;
@@ -57,17 +58,6 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const loadPost = (slug: string) => api<{ post: PostFile; sha: string }>(`/post?slug=${encodeURIComponent(slug)}`);
-
-/** The commit the live website was built from (written by the build into /deployment.json). */
-export async function liveCommit(): Promise<string | null> {
-  try {
-    const res = await fetch("/deployment.json", { cache: "no-store" });
-    const sha = res.ok ? ((await res.json()) as { sha?: unknown }).sha : undefined;
-    return typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
-  } catch {
-    return null;
-  }
-}
 
 // ---- Images: resized and compressed in the browser, stored together with the save ----
 

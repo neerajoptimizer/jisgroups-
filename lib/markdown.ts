@@ -1,13 +1,13 @@
 import { Marked } from "marked";
 import { slugify } from "./blog-format";
-import { site } from "./site";
+import { SITE_URL } from "./site-data";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Links: web, email, phone, site-relative and in-page anchors. Anything else (javascript:, data:) is dropped. */
 const SAFE_LINK = /^(?:https?:\/\/|mailto:|tel:|\/(?!\/)|#)/i;
 const SAFE_IMAGE = /^(?:https:\/\/|\/(?!\/))/i;
-const isExternal = (href: string) => /^https?:\/\//i.test(href) && !href.startsWith(site.url);
+const isExternal = (href: string) => /^https?:\/\//i.test(href) && !href.startsWith(SITE_URL);
 
 /**
  * Renders blog Markdown to HTML for the website and the admin preview (so both look identical).

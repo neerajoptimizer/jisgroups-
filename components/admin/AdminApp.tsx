@@ -3,18 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck, Clock3, ExternalLink, Loader2 } from "lucide-react";
+import { CircleAlert, ExternalLink, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { sectionById, type Settings } from "@/lib/settings-schema";
 import { ActivityPage } from "./ActivityPage";
 import { AppSidebar } from "./AppSidebar";
-import { api, ApiError, liveCommit, type SettingsFile, type SettingsSaved, type StorageMode, type User } from "./client";
-import { AdminContext, adminOnly, hashOf, parseRoute, useAdmin, type Deploy, type Library, type Route, type SitePage } from "./context";
+import { api, ApiError, type SettingsFile, type SettingsSaved, type StorageMode, type User } from "./client";
+import { AdminContext, adminOnly, hashOf, parseRoute, useAdmin, type Library, type Route, type SitePage } from "./context";
 import { Dashboard } from "./Dashboard";
 import { Login, type AdminSession } from "./Login";
 import { PageSeoEditor } from "./PageSeoEditor";
@@ -39,7 +39,7 @@ export default function AdminApp(props: AdminProps) {
   const [fatal, setFatal] = useState("");
   const acceptSession = useCallback((session: AdminSession) => {
     setPublishing(session.publishing);
-    setStorage(session.storage ?? (session.publishing ? "github" : null));
+    setStorage(session.storage ?? null);
     setEnquiriesEnabled(!!session.enquiries);
     setUser(session.user);
   }, []);
@@ -70,9 +70,8 @@ export default function AdminApp(props: AdminProps) {
 
 function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSessionChange, siteUrl, services, library, pages }: AdminProps & { user: User; publishing: boolean; storage: StorageMode; enquiriesEnabled: boolean; onSignedOut: () => void; onSessionChange: (session: AdminSession) => void }) {
   const router = useRouter();
-  const refreshLocalContent = useCallback(() => {
-    if (storage === "local") router.refresh();
-  }, [router, storage]);
+  // Saves are live at once; this only refreshes the dashboard's own lists (new images, new posts).
+  const refreshContent = useCallback(() => router.refresh(), [router]);
   const isAdmin = user.role === "admin";
   const allowed = useCallback((r: Route): Route => (adminOnly(r) && !isAdmin ? { page: "dashboard" } : r), [isAdmin]);
   const [route, setRoute] = useState<Route>(() => allowed(parseRoute(window.location.hash)));
@@ -124,42 +123,6 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
     return () => window.removeEventListener("popstate", onPop);
   }, [go]);
 
-  // ---- Deploys: after a save, follow the commit until the live website includes it ----
-  const [deploy, setDeploy] = useState<Deploy | null>(null);
-  const trackDeploy = useCallback((commit: string, label: string, href?: string) => {
-    if (storage === "github") setDeploy({ commit, label, href, state: "waiting" });
-  }, [storage]);
-  useEffect(() => {
-    if (storage !== "github" || deploy?.state !== "waiting") return;
-    const { commit } = deploy;
-    const started = Date.now();
-    let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
-    // /deployment.json is a tiny static file, so it is polled often. The server (which asks GitHub)
-    // is only consulted when the live commit changes: the saved commit cannot go live otherwise.
-    let checkedLive = "";
-    const finish = (state: Deploy["state"]) => !stopped && setDeploy((d) => (d && d.commit === commit ? { ...d, state } : d));
-    const tick = async () => {
-      try {
-        const live = await liveCommit();
-        if (!live) return finish("unknown");
-        if (live !== checkedLive) {
-          if ((await api<{ live: boolean }>(`/deployed?commit=${commit}&live=${live}`)).live) return finish("live");
-          checkedLive = live;
-        }
-      } catch {
-        // Temporary network or GitHub hiccup: keep waiting.
-      }
-      if (Date.now() - started > 25 * 60_000) return finish("slow");
-      if (!stopped) timer = setTimeout(tick, 4_000);
-    };
-    timer = setTimeout(tick, 3_000);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [deploy, storage]);
-
   // ---- Site settings: loaded once, shared by every settings page ----
   const [settingsFile, setSettingsFile] = useState<SettingsFile | null>(null);
   const [settingsError, setSettingsError] = useState("");
@@ -181,16 +144,15 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
   }, [publishing]);
   const saveSettings = useCallback(
     async (next: Settings, images: { path: string; data: string }[]) => {
-      if (!publishing) throw new Error("Configure content storage before saving settings.");
+      if (!publishing) throw new Error("The content database is not available, so settings cannot be saved.");
       const base = settingsRef.current;
       if (!base) throw new Error("The settings are not loaded.");
       const r = await api<SettingsSaved>("/settings", { settings: next, baseSha: base.sha, images });
       setSettingsFile({ settings: r.settings, sha: r.sha });
-      if (r.commit) trackDeploy(r.commit, "Settings");
-      refreshLocalContent();
+      refreshContent();
       return r;
     },
-    [trackDeploy, publishing, refreshLocalContent],
+    [publishing, refreshContent],
   );
 
   async function signOut() {
@@ -208,7 +170,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
       const session = await api<AdminSession>("/me");
       if (session.user.name !== user.name || session.user.role !== user.role) return window.location.reload();
       onSessionChange(session);
-      if (!session.publishing) setConnectionError("The API is running, but content storage is not configured.");
+      if (!session.publishing) setConnectionError("The API is running, but it cannot open the content database. Check the API log.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setExpired(true);
       else setConnectionError(e instanceof Error ? e.message : "Could not check the connection.");
@@ -232,12 +194,10 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
       navigate,
       setDirty,
       sessionExpired,
-      deploy,
-      trackDeploy,
-      refreshLocalContent,
+      refreshContent,
       settings: { file: settingsFile, error: settingsError, load: loadSettings, save: saveSettings },
     }),
-    [user, isAdmin, storage, enquiriesEnabled, siteUrl, library, pages, services, navigate, setDirty, sessionExpired, deploy, trackDeploy, refreshLocalContent, settingsFile, settingsError, loadSettings, saveSettings],
+    [user, isAdmin, storage, enquiriesEnabled, siteUrl, library, pages, services, navigate, setDirty, sessionExpired, refreshContent, settingsFile, settingsError, loadSettings, saveSettings],
   );
 
   let page: React.ReactNode;
@@ -285,7 +245,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
               <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
               <Crumbs route={route} />
               <div className="ml-auto flex items-center gap-2">
-                {storage === "local" ? <Badge variant="outline">Local workspace</Badge> : <DeployBadge deploy={deploy} />}
+                {storage === "local" && <Badge variant="outline">Local workspace</Badge>}
                 <Button variant="outline" size="sm" asChild className="hidden sm:inline-flex">
                   <a href="/" target="_blank" rel="noopener noreferrer">
                     <ExternalLink /> {storage === "local" ? "View local site" : "View site"}
@@ -295,15 +255,15 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
             </header>
             {!publishing && (
               <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
-                Website editing requires content storage.{enquiriesEnabled && isAdmin ? " Your enquiries inbox is available." : ""}
+                Website editing needs the content database, which is not available right now.{enquiriesEnabled && isAdmin ? " Your enquiries inbox is available." : ""}
               </div>
             )}
             <div className="w-full flex-1 px-4 py-6 md:px-6 lg:px-8">
               {!pageAvailable && (
                 <div className="max-w-xl rounded-xl border bg-card p-6" role="status">
-                  <h1 className="font-heading text-xl font-semibold">Content storage required</h1>
-                  <p className="mt-3 text-sm text-muted-foreground">You are signed in. Configure local workspace storage for development, or connect the website&apos;s GitHub repository for remote publishing.</p>
-                  <p className="mt-3 text-sm text-muted-foreground">Check the API&apos;s storage configuration, restart it, then check the connection below.</p>
+                  <h1 className="font-heading text-xl font-semibold">Content database unavailable</h1>
+                  <p className="mt-3 text-sm text-muted-foreground">You are signed in, but the server could not open the website&apos;s content database.</p>
+                  <p className="mt-3 text-sm text-muted-foreground">Check the API log (it names the database file and the error), fix it, restart the API, then check the connection below.</p>
                   {dirty.current && <p className="mt-3 text-sm font-medium">Your unsaved editor changes are still open. Restore the connection before continuing.</p>}
                   {connectionError && <p role="alert" className="mt-3 text-sm text-destructive">{connectionError}</p>}
                   <Button variant="outline" size="sm" className="mt-4" disabled={checkingConnection} onClick={checkConnection}>
@@ -377,42 +337,6 @@ function Crumbs({ route }: { route: Route }) {
         })}
       </BreadcrumbList>
     </Breadcrumb>
-  );
-}
-
-function DeployBadge({ deploy }: { deploy: Deploy | null }) {
-  if (!deploy) return null;
-  const tip: Record<Deploy["state"], string> = {
-    waiting: "Saved. The website is being rebuilt with your change — this usually takes 1–2 minutes.",
-    live: "Your latest change is live on the website.",
-    slow: "The website has not updated after 25 minutes. Check the deployment in GitHub Actions.",
-    unknown: "Saved. The website will show it after the next deployment.",
-  };
-  const body =
-    deploy.state === "waiting" ? (
-      <Badge variant="outline" className="h-7 gap-1.5 px-2.5">
-        <Loader2 className="animate-spin text-primary" /> Publishing…
-      </Badge>
-    ) : deploy.state === "live" ? (
-      <Badge variant="outline" className="h-7 gap-1.5 border-green-200 bg-green-50 px-2.5 text-green-800">
-        <CircleCheck /> Live
-      </Badge>
-    ) : (
-      <Badge variant="outline" className="h-7 gap-1.5 border-amber-200 bg-amber-50 px-2.5 text-amber-900">
-        <Clock3 /> {deploy.state === "slow" ? "Check deploy" : "Saved"}
-      </Badge>
-    );
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span role="status" tabIndex={0} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {body}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64">
-        {deploy.label}: {tip[deploy.state]}
-      </TooltipContent>
-    </Tooltip>
   );
 }
 

@@ -1,4 +1,4 @@
-import { gallery } from "./site";
+import { getGallery } from "./site";
 
 export interface LandingPageContent {
   slug: string;
@@ -27,17 +27,21 @@ export interface LandingPageContent {
   relatedServices?: { label: string; href: string }[];
 }
 
-function servicePhotos(...filenames: string[]) {
+/** As written below: `photos` names the preferred gallery photos, picked from the gallery when the page renders. */
+type LandingPageSource = Omit<LandingPageContent, "photos"> & { photos: string[] };
+
+function servicePhotos(filenames: string[]) {
+  const gallery = getGallery();
   const preferred = filenames
     .map((filename) => gallery.find((image) => image.src === `/images/gallery/${filename}.jpg`))
     .filter((image): image is (typeof gallery)[number] => Boolean(image));
   // The gallery is editable in the CMS. Use only current entries, filling any
-  // removed service photos with other available images instead of failing a build.
+  // removed service photos with other available images.
   return [...preferred, ...gallery.filter((image) => !preferred.some((item) => item.src === image.src))].slice(0, 4);
 }
 
 /** Copy and section content from the final desktop/mobile CRO previews. */
-export const landingPages: LandingPageContent[] = [
+const landingPages: LandingPageSource[] = [
   {
     slug: "security-guard-services",
     serviceName: "Security Guard Services",
@@ -82,7 +86,7 @@ export const landingPages: LandingPageContent[] = [
       { title: "Get your proposal in 24 hours", text: "Guard profiles, cost structure and a deployment plan" },
       { title: "Guards start within days", text: "Verified, trained and uniformed, with supervision in place" },
     ],
-    photos: servicePhotos("security-guards", "jis-team", "facility-staff", "housekeeping-team"),
+    photos: ["security-guards", "jis-team", "facility-staff", "housekeeping-team"],
     faqTitle: "Security guard services: your questions answered",
     faqs: [
       {
@@ -147,7 +151,7 @@ export const landingPages: LandingPageContent[] = [
       { title: "Get your proposal in 24 hours", text: "Staff profiles, cost structure and a deployment plan" },
       { title: "Your team starts within days", text: "Verified, trained and uniformed, with supervision in place" },
     ],
-    photos: servicePhotos("table-cleaning", "cafeteria-cleaning", "office-sanitising", "pantry-staff"),
+    photos: ["table-cleaning", "cafeteria-cleaning", "office-sanitising", "pantry-staff"],
     faqTitle: "Housekeeping services: your questions answered",
     faqs: [
       {
@@ -216,7 +220,7 @@ export const landingPages: LandingPageContent[] = [
       { title: "Get your proposal in 24 hours", text: "Staff profiles, cost structure and a deployment plan" },
       { title: "Your team starts within days", text: "Verified, trained and uniformed, with supervision in place" },
     ],
-    photos: servicePhotos("jis-team", "facility-staff", "housekeeping-team", "pantry-staff"),
+    photos: ["jis-team", "facility-staff", "housekeeping-team", "pantry-staff"],
     faqTitle: "Facility management: your questions answered",
     faqs: [
       {
@@ -245,4 +249,7 @@ export const landingPages: LandingPageContent[] = [
   },
 ];
 
-export const getLandingPage = (slug: string) => landingPages.find((page) => page.slug === slug);
+export function getLandingPage(slug: string): LandingPageContent | undefined {
+  const page = landingPages.find((p) => p.slug === slug);
+  return page && { ...page, photos: servicePhotos(page.photos) };
+}

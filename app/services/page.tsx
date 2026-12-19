@@ -4,7 +4,7 @@ import { CtaBand, HowItWorks, PageHero, SectionHeading, ServicesGrid, WhyChoose 
 import { services } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Our Services — Security, Housekeeping, Facility Management & Manpower Outsourcing",
   description:
     "Explore JIS services: security guard services, housekeeping, integrated facility management, manpower outsourcing, lift operators and admin support staff across India.",

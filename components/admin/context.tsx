@@ -52,8 +52,6 @@ export const adminOnly = (r: Route) => r.page === "settings" || r.page === "acti
 
 // ---- Shared state ----
 
-export type Deploy = { commit: string; label: string; href?: string; state: "waiting" | "live" | "slow" | "unknown" };
-
 export type SettingsStore = {
   file: SettingsFile | null;
   error: string;
@@ -78,11 +76,8 @@ type AdminContextValue = {
   setDirty: (dirty: boolean) => void;
   /** Call when the API says the session has ended: shows the sign-in dialog. */
   sessionExpired: () => void;
-  deploy: Deploy | null;
-  /** Follows a commit until the website is rebuilt with it. */
-  trackDeploy: (commit: string, label: string, href?: string) => void;
-  /** Refreshes local server-rendered inventories after a filesystem save. */
-  refreshLocalContent: () => void;
+  /** Re-reads the lists this page got from the server (image library, pages, posts) after a save. */
+  refreshContent: () => void;
   settings: SettingsStore;
 };
 

@@ -21,14 +21,6 @@ export type Env = {
   ADMIN_SESSION_SECRET?: string;
   /** Optional: only these IPs / IPv4 ranges (e.g. "203.0.113.7, 198.51.100.0/24") may use the admin API. */
   ADMIN_ALLOWED_IPS?: string;
-  /** Fine-grained GitHub token with "Contents: read and write" on the site repository only. */
-  ADMIN_GITHUB_TOKEN?: string;
-  /** owner/name of the site repository, e.g. neerajoptimizer/jisgroups- */
-  ADMIN_GITHUB_REPO?: string;
-  /** Branch that deploys the website (default main). */
-  ADMIN_GITHUB_BRANCH?: string;
-  /** GitHub REST API base URL (default https://api.github.com); tests point it at a fake. */
-  ADMIN_GITHUB_API?: string;
 };
 
 /** The subset of the Pages Functions context these handlers use. */

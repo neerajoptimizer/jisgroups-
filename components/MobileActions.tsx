@@ -5,10 +5,11 @@ import { FileText, Phone } from "lucide-react";
 import { ContactLink } from "./ContactLink";
 import { WhatsAppIcon } from "./WhatsApp";
 import { isLandingPagePath } from "@/lib/landing-routes";
-import { site } from "@/lib/site";
+import { useSiteContact } from "./SiteContact";
 
 /** Keep the original mobile action bar, taking quote visitors to the on-page form. */
 export function MobileActions() {
+  const site = useSiteContact();
   const pathname = usePathname() || "/";
   const service = pathname === "/" ? "Business services" : pathname.split("/")[2]?.replaceAll("-", " ") || "Business services";
   const quoteHref = isLandingPagePath(pathname) ? "#quote" : "/get-a-quote";

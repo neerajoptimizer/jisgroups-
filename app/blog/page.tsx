@@ -4,7 +4,7 @@ import { CtaBand, PageHero } from "@/components/sections";
 import { getPosts } from "@/lib/blog";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Insights & Blog — Facility Management, Security & Outsourcing Guides",
   description: "Practical guides for admin, HR and facility managers on security agencies, housekeeping outsourcing, facility checklists and manpower compliance in India.",
   path: "/blog",

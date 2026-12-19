@@ -2,7 +2,7 @@ import { LegalPage } from "@/components/LegalPage";
 import { site } from "@/lib/site";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Privacy Policy",
   description: `How ${site.name} collects, uses and protects information submitted through this website.`,
   path: "/privacy-policy",

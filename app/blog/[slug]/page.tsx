@@ -12,12 +12,6 @@ import { articleSchema, buildMetadata } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
-// Production exports the published files below. In development, allow a newly
-// saved slug to render before Next's cached static-params list has refreshed.
-export function generateStaticParams() {
-  return getPosts().map((p) => ({ slug: p.slug }));
-}
-
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;
   const p = getPost(slug);

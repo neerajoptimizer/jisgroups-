@@ -12,7 +12,7 @@ import {
   Quote,
   Rocket,
 } from "lucide-react";
-import { banners, clients, site, stats, steps, testimonials, whyChoose } from "@/lib/site";
+import { getBanners, getClients, getStats, getSteps, getTestimonials, getWhyChoose, site } from "@/lib/site";
 import { services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { breadcrumbSchema, faqSchema } from "@/lib/seo";
@@ -83,7 +83,8 @@ export function PageHero({
 
   return (
     <section className="relative isolate overflow-hidden bg-ink-950">
-      <Image src={image} alt="" fill priority sizes="100vw" className="-z-10 object-cover opacity-25" />
+      {/* The largest thing in the first view (the LCP element): fetched first, at lower quality behind the overlay. */}
+      <Image src={image} alt="" fill preload fetchPriority="high" quality={50} sizes="100vw" className="-z-10 object-cover opacity-25" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-ink-950 via-ink-950/90 to-brand-800/60" />
       <div className={aside ? "container-x grid gap-x-12 gap-y-8 py-10 sm:py-14 lg:grid-cols-12 lg:py-16" : "container-x py-16 sm:py-20 lg:py-24"}>
         <div className={aside ? "lg:col-span-7 lg:self-end" : ""}>
@@ -158,7 +159,7 @@ export function SectionHeading({
 export function StatsBar() {
   return (
     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-ink-100 lg:grid-cols-4">
-      {stats.map((s) => (
+      {getStats().map((s) => (
         <div key={s.label} className="bg-white p-6 text-center">
           <p className="font-display text-3xl font-extrabold text-brand-600 sm:text-4xl">{s.value}</p>
           <p className="mt-1 text-sm text-ink-500">{s.label}</p>
@@ -268,7 +269,7 @@ export function WhyChoose({ image = "/images/gallery/jis-team.jpg" }: { image?: 
           </div>
         </div>
         <ol className="divide-y divide-ink-100 lg:col-span-4">
-          {whyChoose.map((w, i) => (
+          {getWhyChoose().map((w, i) => (
             <li key={w.title} className="py-4 first:pt-0">
               <p className="font-display text-sm font-bold text-brand-600">{String(i + 1).padStart(2, "0")}</p>
               <h3 className="mt-1 text-lg font-semibold">{w.title}</h3>
@@ -288,7 +289,7 @@ export function HowItWorks() {
       <div className="container-x">
         <SectionHeading eyebrow="Process" title="How It Works" text="From first call to staff on site — a simple, transparent three-step process." />
         <ol className="mt-14 grid gap-6 md:grid-cols-3">
-          {steps.map((s, i) => {
+          {getSteps().map((s, i) => {
             const I = icons[i];
             return (
               <li key={s.title} className="relative rounded-2xl bg-white p-8 shadow-sm">
@@ -307,7 +308,7 @@ export function HowItWorks() {
   );
 }
 
-function LogoRow({ items, reverse = false }: { items: typeof clients; reverse?: boolean }) {
+function LogoRow({ items, reverse = false }: { items: ReturnType<typeof getClients>; reverse?: boolean }) {
   const row = [...items, ...items];
   return (
     <div className="relative overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
@@ -331,6 +332,7 @@ function LogoRow({ items, reverse = false }: { items: typeof clients; reverse?: 
 }
 
 export function ClientMarquee({ title = "Some of our clients" }: { title?: string }) {
+  const clients = getClients();
   const half = Math.ceil(clients.length / 2);
   return (
     <section className="section border-y border-ink-100 bg-ink-50 !py-14">
@@ -357,7 +359,7 @@ export function TestimonialBlock() {
       <div className="container-x">
         <SectionHeading eyebrow="Testimonials" title="Trusted by Businesses Nationwide" text="What admin heads, facility managers and security leaders say about working with JIS." />
         <div className="mt-12 grid gap-6 md:grid-cols-2">
-          {testimonials.map((t, i) => (
+          {getTestimonials().map((t, i) => (
             <figure
               key={`${t.author}-${i}`}
               className={`relative flex flex-col overflow-hidden rounded-3xl p-8 sm:p-10 ${i === 0 || i === 3 ? "bg-ink-900 text-white" : "border border-ink-100 bg-white"}`}
@@ -384,7 +386,7 @@ export function TestimonialBlock() {
 export function BannerStrip() {
   return (
     <div className="grid gap-5 md:grid-cols-3">
-      {banners.map((b) => (
+      {getBanners().map((b) => (
         <Link key={b.src} href="/get-a-quote" className="group relative block aspect-[925/698] overflow-hidden rounded-2xl shadow-lg shadow-ink-900/10">
           <Image src={b.src} alt={b.alt} fill sizes="(min-width:768px) 33vw, 100vw" className="object-cover transition duration-500 group-hover:scale-105" />
         </Link>

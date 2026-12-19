@@ -5,7 +5,7 @@ import { site } from "@/lib/site";
 import { WhatsAppIcon } from "@/components/WhatsApp";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Get a Free Quote — Staffing Proposal Within 24 Hours",
   description:
     "Request a free, customised proposal for security guards, housekeeping, facility management or manpower outsourcing. Response within 24 hours. No placement fee.",

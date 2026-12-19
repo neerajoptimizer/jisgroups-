@@ -1,107 +1,87 @@
-import data from "../content/settings.json";
-import type { Settings } from "./settings-schema";
+import { contentSeedDir, readContent, readSeedSettings } from "../server/content-db";
+import { parseSettings, type Settings } from "./settings-schema";
+import { derivePageSeo, deriveSeo, deriveSite, deriveSocialProfiles, type SeoSettings, type Site } from "./site-data";
+
+export { e164, nav, siteContact, type SiteContact } from "./site-data";
 
 /**
- * Site-wide details. Everything except the site URL and navigation comes from content/settings.json,
- * which admins edit at /admin (validated at build time in app/layout.tsx).
+ * The site settings admins edit at /admin, read from the content database (server only: client
+ * components get what they need from <SiteContactProvider>).
+ *
+ * `site` and `seoSettings` always return the latest saved values: each property read checks whether
+ * the database changed (well under a microsecond) and re-reads it when it did. So never copy their
+ * values into module-level constants; read them while rendering, in metadata functions or handlers.
  */
-const settings = data as Settings;
-const { business, contact, seo, social } = settings;
 
-/** Phone number in international form: "0120-4216290" → "+911204216290" (Indian numbers by default). */
-export function e164(phone: string) {
-  const d = phone.replace(/[^\d+]/g, "");
-  if (d.startsWith("+")) return d;
-  if (d.startsWith("00")) return `+${d.slice(2)}`;
-  if (d.startsWith("0")) return `+91${d.slice(1)}`;
-  return d.length === 10 ? `+91${d}` : `+${d}`;
+type Snapshot = {
+  version: string;
+  settings: Settings;
+  site: Site;
+  seo: SeoSettings;
+  pageSeo: ReturnType<typeof derivePageSeo>;
+  socialProfiles: ReturnType<typeof deriveSocialProfiles>;
+};
+let snapshot: Snapshot | undefined;
+
+const toSnapshot = (version: string, settings: Settings): Snapshot => ({
+  version,
+  settings,
+  site: deriveSite(settings),
+  seo: deriveSeo(settings),
+  pageSeo: derivePageSeo(settings),
+  socialProfiles: deriveSocialProfiles(settings),
+});
+
+function current(): Snapshot {
+  return readContent(
+    "the site settings",
+    (db) => {
+      const version = db.version();
+      if (snapshot?.version === version) return snapshot;
+      let settings: Settings;
+      try {
+        const stored = db.settings();
+        if (!stored) throw new Error("The site settings are missing from the content database.");
+        settings = parseSettings(JSON.parse(stored.text));
+      } catch (error) {
+        // Saves are validated, so this needs a hand-edited database. Keep serving the last good settings.
+        if (!snapshot) throw error;
+        console.error("[site] Ignoring invalid site settings:", error instanceof Error ? error.message : error);
+        return (snapshot = { ...snapshot, version });
+      }
+      return (snapshot = toSnapshot(version, settings));
+    },
+    // The database is unavailable: keep the last settings read, else use this release's content/.
+    () => snapshot ?? (snapshot = toSnapshot("seed", parseSettings(JSON.parse(readSeedSettings(contentSeedDir()))))),
+  );
 }
 
-const whatsappNumber = e164(contact.whatsapp).slice(1);
+/** An object whose properties always come from the latest `read()`. */
+function live<T extends object>(read: () => T): T {
+  return new Proxy({} as T, {
+    get: (_, key) => Reflect.get(read(), key),
+    has: (_, key) => Reflect.has(read(), key),
+    ownKeys: () => Reflect.ownKeys(read()),
+    getOwnPropertyDescriptor: (_, key) => {
+      const descriptor = Reflect.getOwnPropertyDescriptor(read(), key);
+      return descriptor && { ...descriptor, configurable: true };
+    },
+  });
+}
 
-export const site = {
-  name: business.name,
-  legalName: business.legalName,
-  shortName: business.shortName,
-  alternateNames: business.alternateNames,
-  url: ((typeof process !== "undefined" && process.env.NEXT_PUBLIC_SITE_URL) || "https://jisgroup.in").replace(/\/$/, ""),
-  /** Empty when tracking is turned off. */
-  gtmId: seo.gtmId,
-  tagline: business.tagline,
-  description: business.description,
-  // Client-facing sales number (calls + WhatsApp)
-  phone: contact.phone,
-  phoneHref: `tel:${e164(contact.phone)}`,
-  // Head office landline — operations team
-  officePhone: contact.officePhone,
-  officePhoneHref: `tel:${e164(contact.officePhone)}`,
-  whatsapp: contact.whatsapp,
-  whatsappNumber,
-  whatsappHref: `https://wa.me/${whatsappNumber}${contact.whatsappMessage ? `?text=${encodeURIComponent(contact.whatsappMessage)}` : ""}`,
-  emails: contact.emails,
-  address: {
-    street: contact.street,
-    locality: contact.locality,
-    region: contact.region,
-    postalCode: contact.postalCode,
-    country: contact.country,
-    full: contact.fullAddress,
-  },
-  branchOfficeCities: contact.branchOfficeCities,
-  geo: { lat: contact.lat, lng: contact.lng },
-  hours: contact.hours,
-  /** Structured opening hours for search engines. */
-  openingHours: { days: contact.openingDays, opens: contact.opens, closes: contact.closes },
-  mapEmbed: contact.mapEmbed,
-  mapLink: contact.mapLink,
-};
+export const site: Site = live(() => current().site);
+export const seoSettings: SeoSettings = live(() => current().seo);
 
-/** Search defaults set by admins. */
-export const seoSettings = {
-  shareImage: seo.shareImage,
-  keywords: seo.keywords,
-  googleVerification: seo.googleVerification || (typeof process !== "undefined" && process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION) || "",
-  bingVerification: seo.bingVerification,
-};
-
-/** Title and description overrides per page path, set under Settings → Page titles. */
-export const pageSeo: Record<string, { title: string; description: string }> = Object.fromEntries(
-  settings.pages.items.map(({ path, title, description }) => [path, { title, description }]),
-);
-
-const SOCIAL_LABELS: Record<keyof Settings["social"], string> = {
-  linkedin: "LinkedIn",
-  facebook: "Facebook",
-  instagram: "Instagram",
-  youtube: "YouTube",
-  x: "X",
-  googleBusiness: "Google",
-};
-/** The business's social profiles that are filled in. */
-export const socialProfiles = (Object.keys(SOCIAL_LABELS) as (keyof Settings["social"])[])
-  .filter((k) => social[k])
-  .map((k) => ({ key: k, label: SOCIAL_LABELS[k], url: social[k] }));
-
-export const nav = [
-  { label: "Home", href: "/" },
-  { label: "About", href: "/about" },
-  { label: "Services", href: "/services", menu: "services" },
-  { label: "Industries", href: "/industries", menu: "industries" },
-  { label: "Locations", href: "/locations", menu: "locations" },
-  { label: "Clients", href: "/clients" },
-  { label: "Gallery", href: "/gallery" },
-  { label: "Contact", href: "/contact" },
-] as const;
-
-/**
- * Licences & registrations shown as badges (footer, About page). Only entries with a number are
- * displayed.
- */
-export const registrations = settings.registrations.items;
-export const clients = settings.clients.items;
-export const gallery = settings.gallery.items;
-export const testimonials = settings.testimonials.items;
-export const banners = settings.banners.items;
-export const whyChoose = settings.highlights.whyChoose;
-export const steps = settings.highlights.steps;
-export const stats = settings.highlights.stats;
+export const getSettings = (): Settings => current().settings;
+/** The admin's title and description override for a page path, if any. */
+export const getPageSeo = (path: string) => current().pageSeo[path];
+export const getSocialProfiles = () => current().socialProfiles;
+/** Licences & registrations shown as badges (footer, About page). Only entries with a number are displayed. */
+export const getRegistrations = () => current().settings.registrations.items;
+export const getClients = () => current().settings.clients.items;
+export const getGallery = () => current().settings.gallery.items;
+export const getTestimonials = () => current().settings.testimonials.items;
+export const getBanners = () => current().settings.banners.items;
+export const getWhyChoose = () => current().settings.highlights.whyChoose;
+export const getSteps = () => current().settings.highlights.steps;
+export const getStats = () => current().settings.highlights.stats;

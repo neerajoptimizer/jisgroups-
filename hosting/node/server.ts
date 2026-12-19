@@ -1,10 +1,13 @@
+import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { onRequestGet } from "../../functions/api/captcha";
 import { onRequestPost } from "../../functions/api/enquiry";
 import { adminBodyLimit, onAdminRequest } from "../../server/admin";
-import { createLocalContentStore } from "../../server/local-content-store";
+import type { AdminStore } from "../../server/admin-store";
+import { ContentDb, contentDb, contentDbPath } from "../../server/content-db";
+import { createDbContentStore } from "../../server/db-content-store";
 import { createEnquiryStore } from "../../server/enquiry-store";
 import { json, type Env } from "../../server/env";
 
@@ -19,17 +22,31 @@ const names = [
   "RECAPTCHA_SITE_KEY", "RECAPTCHA_SECRET_KEY", "CAPTCHA_SECRET", "ENQUIRY_TO_EMAIL",
   "EMAIL_FROM", "ADMIN_REPLY_TO", "BREVO_API_KEY", "RESEND_API_KEY", "FORMSUBMIT_DISABLED", "ENQUIRY_WEBHOOK_URL", "ENQUIRY_REPEAT_DAYS",
   "ADMIN_USERS", "ADMIN_SESSION_SECRET", "ADMIN_ALLOWED_IPS",
-  "ADMIN_GITHUB_TOKEN", "ADMIN_GITHUB_REPO", "ADMIN_GITHUB_BRANCH", "ADMIN_GITHUB_API",
 ] as const;
 const env: Env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-// Only the development launcher enables filesystem editing, always scoped to its project root.
-// Production continues to use the GitHub store and ignores this development-only flag.
-const localStore = process.env.NODE_ENV === "development" && process.env.JIS_ADMIN_LOCAL_ROOT
-  ? createLocalContentStore(process.env.JIS_ADMIN_LOCAL_ROOT)
-  : undefined;
-// Leads are private server data, independent of the website repository and its releases.
-const enquiryDirectory = localStore
-  ? join(process.env.JIS_ADMIN_LOCAL_ROOT!, ".jis-admin", "enquiries")
+// The development launcher marks a local workspace: its own content database and enquiry inbox,
+// with notifications disabled. Production ignores this development-only flag.
+const localRoot = process.env.NODE_ENV === "development" ? process.env.JIS_ADMIN_LOCAL_ROOT || "" : "";
+if (localRoot && !process.env.CONTENT_DB_PATH) process.env.CONTENT_DB_PATH = join(localRoot, ".jis-admin", "content.db");
+if (localRoot && !process.env.CONTENT_SEED_DIR) process.env.CONTENT_SEED_DIR = join(localRoot, "content");
+// In a release the API runs from build/node/hosting/node/, and an empty database is filled from the
+// website's copy of content/ (web/content), the same folder the website server uses.
+const releaseSeed = join(__dirname, "../../../../web/content");
+if (!localRoot && !process.env.CONTENT_SEED_DIR && existsSync(releaseSeed)) process.env.CONTENT_SEED_DIR = releaseSeed;
+
+// Website content lives in the database the Next.js server renders from. Without it, enquiries
+// still work and the dashboard reports that website editing is unavailable.
+let store: AdminStore | undefined;
+try {
+  const db: ContentDb = contentDb();
+  store = createDbContentStore(db, localRoot ? "local" : "database");
+  console.log(`[api] Content database: ${db.file}`);
+} catch (error) {
+  console.error(`[api] The content database ${contentDbPath()} could not be opened, so website editing is unavailable:`, error instanceof Error ? error.message : error);
+}
+// Leads are private server data, independent of the website content and its releases.
+const enquiryDirectory = localRoot
+  ? join(localRoot, ".jis-admin", "enquiries")
   : process.env.ENQUIRY_DATA_DIR || (process.platform === "win32"
     ? join(process.env.ProgramData || "C:\\ProgramData", "JISGroup", "enquiries")
     : "/var/lib/jis-group/enquiries");
@@ -95,7 +112,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     const path = url.pathname.replace(/\/$/, "");
     const method = req.method || "GET";
-    // Admin dashboard API: its handler checks routes and methods itself. GitHub commits can take a while.
+    // Admin dashboard API: its handler checks routes and methods itself. Saves may carry large images.
     const admin = path.startsWith("/api/admin/");
     if (admin) req.setTimeout(90_000);
     if (!admin && !["/healthz", "/api/captcha", "/api/enquiry"].includes(path)) {
@@ -133,11 +150,11 @@ const server = createServer(async (req, res) => {
     if (method !== "POST") req.resume();
     const request = new Request(`http://127.0.0.1${path}${admin ? url.search : ""}`, { method, headers, body });
     const response = admin
-      ? await onAdminRequest({ request, env, ip: clientIp(req), store: localStore, enquiryStore,
-        replyPreview: !!localStore && process.env.ADMIN_REPLY_SEND_IN_PREVIEW !== "1" })
+      ? await onAdminRequest({ request, env, ip: clientIp(req), store, enquiryStore,
+        replyPreview: !!localRoot && process.env.ADMIN_REPLY_SEND_IN_PREVIEW !== "1" })
       : path === "/api/captcha"
         ? await onRequestGet({ request, env })
-        : await onRequestPost({ request, env, enquiryStore, storageOnly: !!localStore });
+        : await onRequestPost({ request, env, enquiryStore, storageOnly: !!localRoot });
     await send(res, response);
   } catch (error) {
     if (error instanceof BodyTooLarge) {

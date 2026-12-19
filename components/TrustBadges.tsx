@@ -5,18 +5,18 @@ import {
   FileCheck2,
   Headset,
   IndianRupee,
-  Lock,
   MapPin,
   ShieldCheck,
   Users,
 } from "lucide-react";
-import { clients, registrations, site } from "@/lib/site";
+import { getClients, getRegistrations, site } from "@/lib/site";
 
-const badges = [
+/** Built per render, so the client count and company name follow the saved settings. */
+const trustBadges = () => [
   { icon: ShieldCheck, title: "Police-Verified Staff", text: "Background & police verification before deployment" },
   { icon: FileCheck2, title: "PF & ESIC Compliant", text: "Wages and statutory dues handled by JIS" },
   { icon: Award, title: "10+ Years Experience", text: "Serving corporates & institutions" },
-  { icon: Users, title: `${clients.length}+ Trusted Clients`, text: "Corporates, institutes, hospitality & real estate" },
+  { icon: Users, title: `${getClients().length}+ Trusted Clients`, text: "Corporates, institutes, hospitality & real estate" },
   { icon: Headset, title: "24×7 Support", text: "Live operations desk & quick replacements" },
   { icon: MapPin, title: "PAN India", text: "Deployment across metros & industrial cities" },
   { icon: IndianRupee, title: "No Placement Fee", text: "Transparent, attendance-linked billing" },
@@ -25,6 +25,7 @@ const badges = [
 
 /** Grid of trust cards for content sections. */
 export function TrustBadges({ dark = false }: { dark?: boolean }) {
+  const badges = trustBadges();
   return (
     <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {badges.map((b) => (
@@ -47,7 +48,7 @@ export function TrustBadges({ dark = false }: { dark?: boolean }) {
 
 /** Compact one-line badges, e.g. under a hero or beside a form. */
 export function TrustStrip({ light = false, className = "" }: { light?: boolean; className?: string }) {
-  const items = badges.slice(0, 5);
+  const items = trustBadges().slice(0, 5);
   return (
     <ul className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${className}`}>
       {items.map((b) => (
@@ -60,24 +61,9 @@ export function TrustStrip({ light = false, className = "" }: { light?: boolean;
   );
 }
 
-/** Reassurance line shown under every enquiry form. */
-export function FormTrust({ light = false }: { light?: boolean }) {
-  const c = light ? "text-white/75" : "text-ink-500";
-  return (
-    <ul className={`flex flex-wrap gap-x-4 gap-y-1 text-xs ${c}`}>
-      <li className="flex items-center gap-1">
-        <Lock className="h-3.5 w-3.5" aria-hidden="true" /> SSL-secured & confidential
-      </li>
-      <li className="flex items-center gap-1">
-        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> No spam, no placement fee
-      </li>
-    </ul>
-  );
-}
-
 /** Licence / registration badges — only entries with a number filled in are shown. */
 export function RegistrationBadges({ dark = false }: { dark?: boolean }) {
-  const filled = registrations.filter((r) => r.number);
+  const filled = getRegistrations().filter((r) => r.number);
   if (!filled.length) return null;
   return (
     <ul className="flex flex-wrap gap-3">

@@ -10,8 +10,9 @@ on:
 permissions:
   contents: read
 
-# Pull requests: a newer push cancels the older check. Main: every save starts building at once,
-# without waiting for an earlier run; only the deploy job below is serialized.
+# Pull requests: a newer push cancels the older check. Main: every push starts building at once,
+# without waiting for an earlier run; only the deploy job below is serialized. (Admin dashboard edits
+# do not come through here: they are saved to the content database on the server and are live at once.)
 concurrency:
   group: jis-group-${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -48,7 +49,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build static website and API
+      - name: Build website server and API
         run: |
           npm run build
           npm run build:api
@@ -57,15 +58,25 @@ jobs:
       - name: Test API
         run: npm run test:api
 
+      - name: Test website server
+        run: npm run test:web
+
       - name: Package tested release
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
           artifact_dir="$RUNNER_TEMP/jis-release"
-          mkdir -p "$artifact_dir"
-          printf '%s\n' "$GITHUB_SHA" > RELEASE_SHA
-          node -e 'require("node:fs").writeFileSync("out/deployment.json", JSON.stringify({sha: process.env.GITHUB_SHA}) + "\n")'
-          tar -czf "$artifact_dir/release.tar.gz" out build/node RELEASE_SHA
+          stage="$RUNNER_TEMP/jis-stage"
+          mkdir -p "$artifact_dir" "$stage/build"
+          # web/: the self-contained Next.js server (scripts/assemble-standalone.mjs); build/node/: the API.
+          cp -a .next/standalone "$stage/web"
+          # The image cache the website test wrote: on the server, web/.next/cache links to the service's cache.
+          rm -rf "$stage/web/.next/cache"
+          cp -a build/node "$stage/build/node"
+          cp hosting/node/nginx-routes.conf "$stage/nginx-routes.conf"
+          printf '%s\n' "$GITHUB_SHA" > "$stage/RELEASE_SHA"
+          node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({sha: process.env.GITHUB_SHA}) + "\n")' "$stage/web/public/deployment.json"
+          tar -czf "$artifact_dir/release.tar.gz" -C "$stage" web build/node nginx-routes.conf RELEASE_SHA
           cp hosting/node/deploy.sh "$artifact_dir/deploy.sh"
           cd "$artifact_dir"
           sha256sum release.tar.gz deploy.sh > SHA256SUMS
@@ -113,8 +124,8 @@ jobs:
       url: https://jisgroup.in
     steps:
       # Deployments are serialized (above), so this check cannot race another deployment. The newest main
-      # commit always deploys. An earlier commit whose build finished after a newer save deploys too, when
-      # it is still ahead of the live release: each save goes live as soon as its build is ready, and
+      # commit always deploys. An earlier commit whose build finished after a newer push deploys too, when
+      # it is still ahead of the live release: each push goes live as soon as its build is ready, and
       # production never moves back to an older commit.
       - name: Skip a release the live site has moved past
         id: gate
@@ -207,6 +218,9 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --retry 3 --max-time 20 https://jisgroup.in/deployment.json |
             jq --exit-status --arg sha "$EXPECTED_SHA" '.sha == $sha'
+          # The website server answers and reads the content database.
+          curl --fail --silent --show-error --retry 3 --max-time 20 https://jisgroup.in/healthz |
+            jq --exit-status '.ok == true'
           curl --fail --silent --show-error --max-time 20 https://jisgroup.in/api/captcha |
             jq --exit-status '.provider == "math" or .provider == "recaptcha"'
           # No credentials are needed: verify the handler is reachable, including optional setup/IP restrictions.

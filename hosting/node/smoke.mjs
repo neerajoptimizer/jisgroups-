@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { startFakeGitHub } from "./fake-github.mjs";
+import { DatabaseSync } from "node:sqlite";
 import { verifyTotp } from "../../build/node/server/admin-auth.js";
 
-// Admin dashboard: accounts made by the real `npm run admin:user` script, and a fake GitHub API.
+// Admin dashboard: accounts made by the real `npm run admin:user` script, and a temporary content database.
 const PASSWORD = "correct-horse-battery";
 function makeUser(name, ...flags) {
   const made = spawnSync(process.execPath, [resolve("hosting/node/admin-user.mjs"), name, ...flags], { input: `${PASSWORD}\n`, encoding: "utf8" });
@@ -47,14 +47,20 @@ draft: false
 Hello.
 `;
 const SETTINGS = readFileSync(resolve("content/settings.json"), "utf8");
-const sharedImages = Object.fromEntries(
-  ["clients", "gallery", "banners", "testimonials", "seo", "brand"].map((dir) => [`public/images/${dir}/shared.webp`, `Original ${dir} image`]),
-);
-const github = await startFakeGitHub({
-  token: "test-token",
-  repo: "jis/site",
-  files: { "content/blog/existing-post.md": EXISTING, "content/blog/same-content.md": EXISTING, "content/settings.json": SETTINGS, ...sharedImages },
-});
+// The API fills an empty database from this content/ folder on start, as on a new server.
+const contentFixture = mkdtempSync(join(tmpdir(), "jis-api-content-"));
+mkdirSync(join(contentFixture, "content/blog"), { recursive: true });
+writeFileSync(join(contentFixture, "content/settings.json"), SETTINGS);
+writeFileSync(join(contentFixture, "content/blog/existing-post.md"), EXISTING);
+writeFileSync(join(contentFixture, "content/blog/same-content.md"), EXISTING);
+const contentDbFile = join(contentFixture, "content.db");
+// The test reads the database the way the website process does: through its own connection.
+let contentDb;
+const row = (sql, ...params) => (contentDb ??= new DatabaseSync(contentDbFile)).prepare(sql).get(...params);
+const postRow = (slug) => row("SELECT text, sha FROM posts WHERE slug = ?", slug);
+const uploadRow = (path) => row("SELECT type, sha FROM uploads WHERE path = ?", path);
+const latestActivity = () => row("SELECT message FROM activity ORDER BY id DESC LIMIT 1").message;
+const counts = () => ({ ...row("SELECT (SELECT count(*) FROM uploads) AS uploads, (SELECT count(*) FROM activity) AS activity, (SELECT count(*) FROM revisions) AS revisions, (SELECT count(*) FROM posts) AS posts") });
 
 const enquiryFixture = mkdtempSync(join(tmpdir(), "jis-api-enquiries-"));
 // Accepted leads persist only in a temporary folder. Every delivery channel is disabled.
@@ -70,10 +76,8 @@ function startApi(extraEnv = {}) {
       ADMIN_USERS: [writerLine, ownerLine, secureLine].join(","),
       ADMIN_SESSION_SECRET: "jis-node-adapter-local-smoke-admin-secret",
       ADMIN_ALLOWED_IPS: "",
-      ADMIN_GITHUB_TOKEN: "test-token",
-      ADMIN_GITHUB_REPO: "jis/site",
-      ADMIN_GITHUB_BRANCH: "main",
-      ADMIN_GITHUB_API: github.url,
+      CONTENT_DB_PATH: contentDbFile,
+      CONTENT_SEED_DIR: join(contentFixture, "content"),
       CAPTCHA_SECRET: "jis-node-adapter-local-smoke-test-secret",
       RECAPTCHA_SITE_KEY: "",
       RECAPTCHA_SECRET_KEY: "",
@@ -218,7 +222,7 @@ try {
   const setCookie = response.headers.get("set-cookie");
   assert.match(setCookie, /^jis_admin=[\w-]+\.[\w-]+; Path=\/api\/admin; HttpOnly; Secure; SameSite=Strict; Max-Age=43200$/);
   const cookie = setCookie.split(";")[0];
-  assert.deepEqual(await (await admin("/me", { cookie })).json(), { user: { name: "writer", role: "editor" }, publishing: true, storage: "github", enquiries: true });
+  assert.deepEqual(await (await admin("/me", { cookie })).json(), { user: { name: "writer", role: "editor" }, publishing: true, storage: "database", enquiries: true });
   // Change significant signature bits, not the unused padding bits of its final base64 character.
   const forged = cookie.replace(/\.([A-Za-z0-9_-])/, (_, c) => `.${c === "A" ? "B" : "A"}`);
   assert.equal((await admin("/me", { cookie: forged })).status, 401);
@@ -262,22 +266,19 @@ try {
   assert.equal((await admin("/save", { cookie, body: { isNew: true, post: draft, images: [{ ...images[0], data: png }] } })).status, 400);
   assert.equal((await admin("/save", { cookie, body: { isNew: true, post: { ...draft, image: "javascript:alert(1)" } } })).status, 400);
 
-  // Blog saves cannot overwrite site-wide images, even when the post references the upload.
+  // Blog saves cannot store site-wide images, even when the post references the upload.
   const rejectSharedUploads = async (signedInCookie) => {
-    const head = github.head();
-    const requestCount = github.state.requests.length;
-    for (const [repoPath, original] of Object.entries(sharedImages)) {
-      const path = repoPath.slice("public".length);
+    const before = counts();
+    for (const dir of ["clients", "gallery", "banners", "testimonials", "seo", "brand"]) {
+      const path = `/images/${dir}/shared.webp`;
       const response = await admin("/save", {
         cookie: signedInCookie,
         body: { isNew: true, post: { ...draft, image: path }, images: [{ path, data: webp }] },
       });
       assert.equal(response.status, 400);
       assert.match((await response.json()).error, /Blog image uploads/);
-      assert.equal(github.file(repoPath).buf.toString(), original);
     }
-    assert.equal(github.head(), head);
-    assert.equal(github.state.requests.length, requestCount, "Rejected uploads must not write blobs or commits");
+    assert.deepEqual(counts(), before, "Rejected uploads must not write anything");
   };
   await rejectSharedUploads(cookie);
 
@@ -286,28 +287,26 @@ try {
   response = await admin("/save", { cookie, body: { isNew: true, post: { ...draft, body: bigBody }, images } });
   assert.equal(response.status, 200, await response.clone().text());
   let saved = await response.json();
-  const stored = github.file("content/blog/new-guide.md");
+  const stored = postRow("new-guide");
   assert.ok(stored);
   assert.equal(saved.sha, stored.sha);
-  assert.equal(saved.commit, github.head());
-  assert.match(github.message(), /^blog: add "A new guide" \(writer via admin\)$/);
-  assert.ok(stored.buf.toString().startsWith('---\ntitle: "A new guide"\n'));
-  assert.ok(github.file("public/images/blog/new-guide-aa11bb22.webp"));
-  assert.ok(github.file("public/images/blog/new-guide-cc33dd44.webp"));
-  assert.equal(github.file("public/images/blog/new-guide-unused00.webp"), null);
+  assert.equal(saved.commit, undefined, "Saves go to the database; there is no commit to wait for");
+  assert.match(latestActivity(), /^blog: add "A new guide" \(writer via admin\)$/);
+  assert.ok(stored.text.startsWith('---\ntitle: "A new guide"\n'));
+  assert.equal(uploadRow("/images/blog/new-guide-aa11bb22.webp").type, "image/webp");
+  assert.ok(uploadRow("/images/blog/new-guide-cc33dd44.webp"));
+  assert.equal(uploadRow("/images/blog/new-guide-unused00.webp"), undefined);
   // Existing shared cover/body image references remain valid without re-uploading their files.
-  assert.match(stored.buf.toString(), /image: "\/images\/gallery\/shared.webp"/);
-  assert.ok(stored.buf.toString().includes("/images/clients/shared.webp"));
-  for (const [path, original] of Object.entries(sharedImages)) assert.equal(github.file(path).buf.toString(), original);
+  assert.match(stored.text, /image: "\/images\/gallery\/shared.webp"/);
+  assert.ok(stored.text.includes("/images/clients/shared.webp"));
 
   assert.equal((await admin("/save", { cookie, body: { isNew: true, post: draft } })).status, 409);
   assert.equal((await admin("/save", { cookie, body: { isNew: false, baseSha: "0".repeat(40), post: draft } })).status, 409);
-  github.state.failNextRefUpdate = true;
   response = await admin("/save", { cookie, body: { isNew: false, baseSha: saved.sha, post: { ...draft, title: "A better guide" } } });
   assert.equal(response.status, 200);
   saved = await response.json();
-  assert.equal(saved.sha, github.file("content/blog/new-guide.md").sha);
-  assert.match(github.file("content/blog/new-guide.md").buf.toString(), /title: "A better guide"/);
+  assert.equal(saved.sha, postRow("new-guide").sha);
+  assert.match(postRow("new-guide").text, /title: "A better guide"/);
 
   response = await admin(`/post?slug=new-guide`, { cookie });
   assert.equal(response.status, 200);
@@ -316,15 +315,13 @@ try {
   assert.equal(loaded.sha, saved.sha);
   assert.equal((await admin(`/post?slug=missing`, { cookie })).status, 404);
 
-  const firstCommit = saved.commit;
-  assert.deepEqual(await (await admin(`/deployed?commit=${firstCommit}&live=${github.head()}`, { cookie })).json(), { live: true });
-  assert.equal((await admin(`/deployed?commit=nope&live=${github.head()}`, { cookie })).status, 400);
+  // Saves are live at once, so the old deployment-status route is gone.
+  assert.equal((await admin(`/deployed?commit=${"a".repeat(40)}&live=${"b".repeat(40)}`, { cookie })).status, 404);
 
   assert.equal((await admin("/delete", { cookie, body: { slug: "new-guide", baseSha: "1".repeat(40) } })).status, 409);
   response = await admin("/delete", { cookie, body: { slug: "new-guide", baseSha: saved.sha } });
   assert.equal(response.status, 200);
-  assert.equal(github.file("content/blog/new-guide.md"), null);
-  assert.deepEqual(await (await admin(`/deployed?commit=${github.head()}&live=${firstCommit}`, { cookie })).json(), { live: false });
+  assert.equal(postRow("new-guide"), undefined);
 
   response = await admin("/logout", { cookie, body: {} });
   assert.match(response.headers.get("set-cookie"), /^jis_admin=; .*Max-Age=0$/);
@@ -361,14 +358,14 @@ try {
     assert.equal((await response.json()).problem.section, section);
   }
   assert.equal((await admin("/settings", { cookie: ownerCookie, body: { settings: current.settings } })).status, 400);
-  // Saving unchanged settings commits nothing.
-  const headBefore = github.head();
+  // Saving unchanged settings writes nothing.
+  const countsBefore = counts();
   response = await put(current.settings);
   assert.equal(response.status, 200);
   assert.equal((await response.json()).unchanged, true);
-  assert.equal(github.head(), headBefore);
+  assert.deepEqual(counts(), countsBefore);
 
-  // A change with a new client logo is one commit; uploads the settings do not use are dropped.
+  // A change with a new client logo is one save; uploads the settings do not use are dropped.
   const changed = structuredClone(current.settings);
   changed.contact.phone = "+91 98100 00000";
   changed.clients.items.push({ name: "New Client", logo: "/images/clients/new-client-ab12cd34.webp" });
@@ -382,19 +379,19 @@ try {
   });
   assert.equal(response.status, 200, await response.clone().text());
   const savedSettings = await response.json();
-  const storedSettings = github.file("content/settings.json");
+  const storedSettings = row("SELECT text, sha FROM settings WHERE id = 1");
   assert.equal(savedSettings.sha, storedSettings.sha);
-  assert.equal(savedSettings.commit, github.head());
-  assert.equal(JSON.parse(storedSettings.buf.toString()).contact.phone, "+91 98100 00000");
-  assert.ok(storedSettings.buf.toString().endsWith("}\n"));
-  assert.match(github.message(), /^settings: update Contact & location, Clients \(owner via admin\)$/);
-  assert.ok(github.file("public/images/clients/new-client-ab12cd34.webp"));
-  assert.equal(github.file("public/images/gallery/unused-00000000.webp"), null);
+  assert.equal(savedSettings.commit, undefined);
+  assert.equal(JSON.parse(storedSettings.text).contact.phone, "+91 98100 00000");
+  assert.ok(storedSettings.text.endsWith("}\n"));
+  assert.match(latestActivity(), /^settings: update Contact & location, Clients \(owner via admin\)$/);
+  assert.ok(uploadRow("/images/clients/new-client-ab12cd34.webp"));
+  assert.equal(uploadRow("/images/gallery/unused-00000000.webp"), undefined);
   // A tab still holding the old version cannot overwrite the newer save.
   response = await put({ ...changed, business: { ...changed.business, tagline: "From a stale tab" } });
   assert.equal(response.status, 409);
 
-  // Activity: commits that changed site content, newest first.
+  // Activity: saves that changed site content, newest first.
   response = await admin("/activity", { cookie: ownerCookie });
   assert.equal(response.status, 200);
   const { activity } = await response.json();
@@ -454,12 +451,15 @@ try {
   assert.equal((await fromIp("198.51.100.200")).status, 401);
   assert.equal((await admin("/login", { base: restrictedOrigin, body: { username: "owner", password: PASSWORD }, headers: { "X-Forwarded-For": "192.0.2.1" } })).status, 403);
 
-  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, body limits, and the admin dashboard (roles, two-step sign-in, throttles, IP allowlist, posts, settings, activity, GitHub commits, conflicts, images, deploy status). No messages sent.");
+  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, body limits, and the admin dashboard (roles, two-step sign-in, throttles, IP allowlist, posts, settings, activity, content database saves, conflicts, images). No messages sent.");
 } finally {
   clearTimeout(deadline);
-  await github.close();
+  contentDb?.close();
   await api.stop();
   await restricted?.stop();
+  assert.equal(dirname(resolve(contentFixture)), resolve(tmpdir()));
+  assert.ok(basename(contentFixture).startsWith("jis-api-content-"));
+  await rm(contentFixture, { recursive: true, force: true });
   assert.equal(dirname(resolve(enquiryFixture)), resolve(tmpdir()));
   assert.ok(basename(enquiryFixture).startsWith("jis-api-enquiries-"));
   await rm(enquiryFixture, { recursive: true, force: true });

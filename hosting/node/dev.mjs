@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import nextEnv from "@next/env";
 
@@ -113,6 +114,10 @@ try {
     console.log("[dev] Admin sign-in needs ADMIN_USERS and ADMIN_SESSION_SECRET in .env.development.local. See hosting/node/README.md#local-development; no account has been created.");
   }
 
+  // The website and the API share one local content database, as they do on the server.
+  env.CONTENT_DB_PATH ||= join(root, ".jis-admin", "content.db");
+  env.CONTENT_SEED_DIR ||= join(root, "content");
+
   console.log("[dev] Compiling the Node API…");
   await completed(start([require.resolve("typescript/bin/tsc"), "-p", "hosting/node/tsconfig.json"], env));
   if (!stopping) {
@@ -120,7 +125,8 @@ try {
     monitor(api, "API");
     const port = await apiPort(api);
     if (!stopping) {
-      console.log("[dev] Open http://localhost:3000. Admin saves update local project files; no GitHub connection is needed.");
+      console.log("[dev] Open http://localhost:3000. Admin saves go to the local content database and show on the website at once:");
+      console.log(`[dev]   ${env.CONTENT_DB_PATH} (first filled from content/; delete it to start again from content/).`);
       console.log("[dev] Website enquiries are saved privately in the local admin inbox. Automatic email and webhook notifications are disabled.");
       console.log(env.ADMIN_REPLY_SEND_IN_PREVIEW === "1"
         ? "[dev] Admin email replies are enabled when a verified sender and provider are configured."

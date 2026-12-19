@@ -1,7 +1,7 @@
 import { CtaBand, HowItWorks, IndustriesGrid, PageHero, TestimonialBlock } from "@/components/sections";
 import { buildMetadata } from "@/lib/seo";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "Industries We Serve — Corporate, Hospitality, Healthcare, Education & More",
   description:
     "JIS provides security, housekeeping and facility staff to corporate offices, hotels, construction sites, schools, hospitals, malls and government institutions across India.",

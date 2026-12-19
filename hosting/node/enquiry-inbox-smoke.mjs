@@ -99,6 +99,7 @@ async function stop(child) {
 }
 
 async function startApi() {
+  await fs.writeFile(join(fixture, "content-unavailable"), "a file, so no database can be created under it");
   const child = spawn(process.execPath, [resolve("build/node/hosting/node/server.js")], {
     cwd: fixture,
     env: {
@@ -106,7 +107,9 @@ async function startApi() {
       ADMIN_REPLY_SEND_IN_PREVIEW: "",
       ENQUIRY_DATA_DIR: join(fixture, "process-private"),
       CAPTCHA_SECRET: "isolated-inbox-process-test-captcha-secret",
-      ADMIN_ALLOWED_IPS: "", ADMIN_GITHUB_TOKEN: "", ADMIN_GITHUB_REPO: "", ADMIN_GITHUB_API: "",
+      ADMIN_ALLOWED_IPS: "",
+      // The inbox must work even when website content cannot be edited: this database path is unusable.
+      CONTENT_DB_PATH: join(fixture, "content-unavailable", "content.db"), CONTENT_SEED_DIR: resolve("content"),
       BREVO_API_KEY: "", RESEND_API_KEY: "", ENQUIRY_WEBHOOK_URL: "", FORMSUBMIT_DISABLED: "1",
       RECAPTCHA_SITE_KEY: "", RECAPTCHA_SECRET_KEY: "",
     },

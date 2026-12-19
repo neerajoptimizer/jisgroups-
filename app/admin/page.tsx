@@ -8,6 +8,7 @@ import { cities } from "@/lib/locations";
 import { getPosts } from "@/lib/blog";
 import { UPLOAD_DIRS } from "@/lib/settings-schema";
 import { site } from "@/lib/site";
+import { readContent } from "@/server/content-db";
 // Dashboard styles: linked from this page only, so the public pages never load them.
 import "./admin.css";
 
@@ -17,13 +18,15 @@ export const metadata: Metadata = {
   referrer: "same-origin",
 };
 
-/** Site images admins can pick, by folder (read at build time). */
+/** Images admins can pick, by folder: uploads from the content database (newest first), then the site's own files. */
 function imageLibrary() {
   return Object.fromEntries(
     UPLOAD_DIRS.map((dir) => {
-      const abs = path.join(process.cwd(), "public/images", dir);
+      // Copied next to the server (scripts/assemble-standalone.mjs), so not traced by the build.
+      const abs = path.join(/*turbopackIgnore: true*/ process.cwd(), "public/images", dir);
       const files = fs.existsSync(abs) ? fs.readdirSync(abs).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)) : [];
-      return [dir, files.map((f) => `/images/${dir}/${f}`)];
+      const uploads = readContent(`the uploaded ${dir} images`, (db) => db.uploadPaths(dir), () => []);
+      return [dir, [...uploads, ...files.map((f) => `/images/${dir}/${f}`).filter((p) => !uploads.includes(p))]];
     }),
   );
 }

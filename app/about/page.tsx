@@ -4,7 +4,7 @@ import { ClientMarquee, CtaBand, HowItWorks, PageHero, SectionHeading, StatsBar,
 import { buildMetadata } from "@/lib/seo";
 import { RegistrationBadges, TrustBadges } from "@/components/TrustBadges";
 
-export const metadata = buildMetadata({
+export const generateMetadata = () => buildMetadata({
   title: "About Us — PAN India Facility Management & Manpower Outsourcing Company",
   description:
     "JIS Group is a Noida-headquartered facility management and manpower outsourcing company with over a decade of experience and a PAN India presence.",

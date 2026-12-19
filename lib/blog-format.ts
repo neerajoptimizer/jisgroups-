@@ -23,15 +23,11 @@ export type PostMeta = {
   /** Service slugs shown as "Related services". */
   related: string[];
   author: string;
-  /** Drafts are stored in the repository but never built into the website. */
+  /** Drafts are saved but never shown on the website. */
   draft: boolean;
 };
 
 export type PostFile = PostMeta & { body: string };
-
-export const BLOG_DIR = "content/blog";
-/** Uploaded images are committed here and served from /images/blog/. */
-export const BLOG_IMAGE_DIR = "public/images/blog";
 
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Site-relative image paths only: no protocol, no "..", no query string. */

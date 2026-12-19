@@ -126,8 +126,9 @@ function Editor({ settingsData }: { settingsData: Settings }) {
       const map = toMap(r.settings);
       setDraft(map);
       setSaved(JSON.stringify(map));
-      if (local) setLive({});
-      setNotice(r.unchanged ? "Nothing changed, so no files were updated." : local ? "Saved locally. Review the metadata on the local site. Production search results are unchanged." : "Saved. Google sees the new titles after the website updates and the pages are crawled again.");
+      // The website shows a save at once, so read the pages again for the preview.
+      setLive({});
+      setNotice(r.unchanged ? "Nothing changed, so nothing was saved." : local ? "Saved. Review the metadata on the local site. Production search results are unchanged." : "Saved and live on the website. Google shows the new titles after it crawls the pages again.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) sessionExpired();
       setConflict(e instanceof ApiError && e.status === 409);
@@ -223,7 +224,6 @@ function Editor({ settingsData }: { settingsData: Settings }) {
                     page={p}
                     value={draft[p.path] || { title: "", description: "" }}
                     savedValue={savedOverrides[p.path]}
-                    local={local}
                     isCustom={!!clean({ x: draft[p.path] || { title: "", description: "" } }).x}
                     open={open === p.path}
                     live={live[p.path]}
@@ -247,7 +247,6 @@ function PageRow({
   page,
   value,
   savedValue,
-  local,
   isCustom,
   open,
   live,
@@ -259,7 +258,6 @@ function PageRow({
   page: SitePage;
   value: Override;
   savedValue?: Override;
-  local: boolean;
   isCustom: boolean;
   open: boolean;
   live: Live | undefined;
@@ -320,7 +318,7 @@ function PageRow({
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Google preview</p>
             {resetPending ? (
               <div className="rounded-lg border border-dashed bg-background p-4 text-sm text-muted-foreground" role="status">
-                The built-in {resetTitle && resetDescription ? "title and description" : resetTitle ? "title" : "description"} will be restored when this change is {local ? "saved locally" : "published"}. The current page may still show previous custom text. Reload the preview after {local ? "saving" : "publication"}.
+                The built-in {resetTitle && resetDescription ? "title and description" : resetTitle ? "title" : "description"} will be restored when this change is saved. Reload the preview after saving.
               </div>
             ) : live === "loading" ? (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
