@@ -967,6 +967,11 @@
         "path": "/services/lift-operator-services/dehradun",
         "title": "Lift Operator Services in Dheradun | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/lift-operator-services/mumbai",
+        "title": "Lift Operator Services in Mumbai | JIS Group",
+        "description": ""
       }
     ]
   },
