@@ -637,6 +637,11 @@
         "path": "/services/facility-management-services/kochi",
         "title": "Facility Management Services in Kochi | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/facility-management-services/visakhapatnam",
+        "title": "Facility Management Services in Visakhapatnam | JIS Group",
+        "description": ""
       }
     ]
   },
