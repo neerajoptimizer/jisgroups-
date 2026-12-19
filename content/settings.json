@@ -412,6 +412,11 @@
         "path": "/services/housekeeping-services/goa",
         "title": "Housekeeping Services in Goa | JIS Group",
         "description": ""
+      },
+      {
+        "path": "/services/housekeeping-services/bengaluru",
+        "title": "Housekeeping Services in Bengaluru | JIS Group",
+        "description": ""
       }
     ]
   },
