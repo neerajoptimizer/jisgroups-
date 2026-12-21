@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import type { MetadataRoute } from "next";
 import { site } from "@/lib/site";
-import { services } from "@/lib/services";
+import { cityServices, services } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { cities } from "@/lib/locations";
 import { getPosts } from "@/lib/blog";
@@ -34,7 +34,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...services.map((s) => u(`/services/${s.slug}`, 0.9)),
     ...industries.map((i) => u(`/industries/${i.slug}`, 0.7)),
     ...cities.map((c) => u(`/locations/${c.slug}`, c.hq ? 0.9 : 0.8)),
-    ...services.flatMap((s) => cities.map((c) => u(`/services/${s.slug}/${c.slug}`, c.hq ? 0.8 : 0.7))),
+    ...cityServices.flatMap((s) => cities.map((c) => u(`/services/${s.slug}/${c.slug}`, c.hq ? 0.8 : 0.7))),
     ...getPosts().map((p) => ({ ...u(`/blog/${p.slug}`, 0.6), lastModified: new Date(p.date) })),
   ];
 }

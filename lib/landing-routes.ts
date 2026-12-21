@@ -3,6 +3,7 @@ export const landingServiceSlugs = [
   "security-guard-services",
   "housekeeping-services",
   "facility-management-services",
+  "payroll-services",
 ] as const;
 
 export function isLandingPagePath(path: string) {

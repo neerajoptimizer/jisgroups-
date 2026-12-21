@@ -6,8 +6,8 @@ import { JsonLd } from "./JsonLd";
 import { EnquiryForm } from "./EnquiryForm";
 import { WhatsAppIcon } from "./WhatsApp";
 import { ContactLink } from "./ContactLink";
-import { CityPills, ClientMarquee, CtaBand, Faq, HeroQuoteCard, PageHero, SectionHeading, TrustPoints } from "./sections";
-import { services, type Service } from "@/lib/services";
+import { CityPills, ClientMarquee, CtaBand, Faq, HeroQuoteCard, OtherServices, PageHero, SectionHeading, TrustPoints } from "./sections";
+import { cityServices, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { cities, nearbyCities, type City } from "@/lib/locations";
 import { serviceCityFaqs, serviceCityIntro } from "@/lib/local";
@@ -22,7 +22,6 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
   const intro = city ? serviceCityIntro(service, city) : service.intro;
   const faqs = city ? serviceCityFaqs(service, city) : content?.faqs ?? service.faqs;
   const relatedIndustries = industries.filter((i) => i.services.includes(service.slug));
-  const otherServices = services.filter((s) => s.slug !== service.slug);
   const crumbs = city
     ? [
         { name: "Services", path: "/services" },
@@ -223,7 +222,7 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
             <div className="mt-12 rounded-2xl bg-ink-50 p-8">
               <h3 className="text-center text-lg font-bold">Other services in {city.name}</h3>
               <ul className="mt-5 flex flex-wrap justify-center gap-3">
-                {otherServices.map((s) => (
+                {cityServices.filter((s) => s.slug !== service.slug).map((s) => (
                   <li key={s.slug}>
                     <Link href={`/services/${s.slug}/${city.slug}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline">
                       {s.name} in {city.name} <ArrowRight className="h-3.5 w-3.5" />
@@ -254,21 +253,7 @@ export function ServiceDetail({ service, city }: { service: Service; city?: City
       )}
       <Faq faqs={faqs} title={content?.faqTitle ?? `${service.shortName}${where}: FAQs`} />
 
-      {!city && (
-        <section className="section">
-          <div className="container-x">
-            <SectionHeading eyebrow="More services" title="Explore other JIS services" />
-            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              {otherServices.map((s) => (
-                <Link key={s.slug} href={`/services/${s.slug}`} className="card flex flex-col items-start gap-3">
-                  <Icon name={s.icon} className="h-7 w-7 text-brand-600" />
-                  <span className="font-semibold text-ink-900">{s.name}</span>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
+      {!city && <OtherServices current={service.slug} />}
 
       {content ? (
         <section id="final-quote" className="section scroll-mt-28 bg-brand-600">

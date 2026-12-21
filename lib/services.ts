@@ -4,7 +4,8 @@ export type IconName =
   | "building"
   | "users"
   | "arrowUpDown"
-  | "headset";
+  | "headset"
+  | "wallet";
 
 export type Service = {
   slug: string;
@@ -20,6 +21,8 @@ export type Service = {
   benefits: { title: string; text: string }[];
   process: string[];
   faqs: { q: string; a: string }[];
+  /** false: one page for all of India, without /services/<slug>/<city> pages (their copy is about staff on site). */
+  cityPages?: false;
 };
 
 export const services: Service[] = [
@@ -359,6 +362,86 @@ export const services: Service[] = [
       },
     ],
   },
+  // Not a staffing service, so it has its own page: app/services/payroll-services/page.tsx.
+  {
+    slug: "payroll-services",
+    name: "Payroll Services",
+    shortName: "Payroll",
+    keyword: "payroll services",
+    icon: "wallet",
+    image: "/images/payroll-services.jpg",
+    cityPages: false,
+    summary: "Transfer your salary fund to JIS and we pay each employee's salary into their bank account.",
+    intro: [
+      "Paying salaries takes work every month: attendance, deductions, bank transfers and a salary slip for each person. With JIS payroll services you transfer one salary fund to us, and we pay all your employees from it.",
+      "Your employees stay on your rolls and you stay in control. You decide the salaries, and you approve the salary sheet before anything is paid. Any business can use the service, from a single shop or clinic to a factory or a company with several branches.",
+    ],
+    highlights: [
+      "One fund transfer for all salaries",
+      "Paid into employees' bank accounts",
+      "You approve the salary sheet first",
+      "Salary slips & payment report",
+      "Employees stay on your rolls",
+      "For businesses of any size",
+    ],
+    // What the service covers (for the other services: the staff we deploy).
+    roles: [
+      { title: "Salary calculation", text: "Attendance, leave, overtime and deductions worked out for each employee, every month." },
+      { title: "Salary sheet for approval", text: "See who is paid and how much, and approve it before any money goes out." },
+      { title: "Salary payment", text: "Salaries sent from your fund to each employee's bank account." },
+      { title: "Salary slips", text: "A monthly slip for every employee, showing earnings and deductions." },
+      { title: "Payment report", text: "The fund received, the salaries paid and any balance, in one statement." },
+      { title: "Joiners, leavers & changes", text: "New employees, exits, increments and new bank accounts updated each month." },
+    ],
+    benefits: [
+      { title: "One transfer for everyone", text: "Send one amount instead of paying each employee separately." },
+      { title: "You stay in control", text: "You set the salaries, and nothing is paid without your approval." },
+      { title: "Less month-end work", text: "Your team sends attendance and changes. We do the rest." },
+      { title: "One person to call", text: "Your own account manager for every salary question." },
+    ],
+    process: [
+      "You share your employee list, salary details and salary date",
+      "Every month, you send us attendance, leave and changes",
+      "We prepare the salary sheet, and you check and approve it",
+      "You transfer the approved total to JIS",
+      "We pay your employees and send you the payment report",
+    ],
+    // Also listed on /faq, so each question names the service.
+    faqs: [
+      {
+        q: "How do JIS payroll services work?",
+        a: "Every month you send us attendance and any changes. We prepare the salary sheet, you approve it and transfer the total to JIS, and we pay each employee in their own bank account. You then get a payment report for your records.",
+      },
+      {
+        q: "Which businesses can use JIS payroll services?",
+        a: "Any business with employees to pay: offices, shops, factories, schools, hospitals, hotels and others, with a small team or a large one.",
+      },
+      {
+        q: "Do our employees move to JIS rolls if you run our payroll?",
+        a: "No. They stay your employees, on your rolls, and you decide on hiring, salaries and leave. If you would rather have staff on JIS rolls, choose our manpower outsourcing services.",
+      },
+      {
+        q: "When do we need to transfer the salary fund?",
+        a: "Before your salary date. We agree the dates with you at the start, so there is time to check the fund and pay everyone. Salaries are paid once the full approved amount has reached JIS.",
+      },
+      {
+        q: "Is there a written agreement before we transfer a salary fund to JIS?",
+        a: "Yes. The scope, service charge, dates and responsibilities are set out in a written agreement or work order before the service starts.",
+      },
+      {
+        q: "How much do payroll services cost?",
+        a: "It depends on the number of employees and the work you want us to handle. Share your details and we will send the full cost structure within 24 hours.",
+      },
+      {
+        q: "Can JIS also handle PF, ESIC and TDS for our employees?",
+        a: "Tell us what you need when you ask for a quote. Your proposal will say exactly what we cover and what stays with your accounts team.",
+      },
+    ],
+  },
 ];
 
 export const getService = (slug: string) => services.find((s) => s.slug === slug);
+
+/** The services with a page for each city: /services/<slug>/<city>. */
+export const cityServices = services.filter((s) => s.cityPages !== false);
+export const getCityService = (slug: string) => cityServices.find((s) => s.slug === slug);

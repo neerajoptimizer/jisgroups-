@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Metadata } from "next";
 import { AdminLoader } from "@/components/admin/AdminLoader";
-import { services } from "@/lib/services";
+import { cityServices, services } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { cities } from "@/lib/locations";
 import { getPosts } from "@/lib/blog";
@@ -52,7 +52,7 @@ const sitePages = () => [
   ...services.map((s) => ({ path: `/services/${s.slug}`, name: s.name, group: "Services" })),
   ...industries.map((i) => ({ path: `/industries/${i.slug}`, name: i.name, group: "Industries" })),
   ...cities.map((c) => ({ path: `/locations/${c.slug}`, name: `Services in ${c.name}`, group: "Locations" })),
-  ...services.flatMap((s) => cities.map((c) => ({ path: `/services/${s.slug}/${c.slug}`, name: `${s.name} in ${c.name}`, group: "Services by location" }))),
+  ...cityServices.flatMap((s) => cities.map((c) => ({ path: `/services/${s.slug}/${c.slug}`, name: `${s.name} in ${c.name}`, group: "Services by location" }))),
   ...getPosts().map((p) => ({ path: `/blog/${p.slug}`, name: p.title, group: "Blog posts" })),
 ];
 

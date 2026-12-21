@@ -13,7 +13,7 @@ import {
   Rocket,
 } from "lucide-react";
 import { getBanners, getClients, getStats, getSteps, getTestimonials, getWhyChoose, site } from "@/lib/site";
-import { services, type Service } from "@/lib/services";
+import { cityServices, services, type Service } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { breadcrumbSchema, faqSchema } from "@/lib/seo";
 import { EnquiryForm } from "./EnquiryForm";
@@ -169,45 +169,68 @@ export function StatsBar() {
   );
 }
 
+/** Image on top, or beside the text when the card itself is wide (see ServicesGrid). */
 export function ServiceCard({ s, href }: { s: Service; href?: string }) {
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl bg-ink-900 text-white shadow-xl shadow-ink-900/10 transition hover:-translate-y-1">
-      <div className="relative h-44 overflow-hidden">
-        <Image src={s.image} alt={s.name} fill sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw" className="object-cover opacity-70 transition duration-500 group-hover:scale-105 group-hover:opacity-90" />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-900 to-transparent" />
-        <span className="absolute bottom-4 left-6 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600">
-          <Icon name={s.icon} className="h-6 w-6" />
-        </span>
-      </div>
-      <div className="flex flex-1 flex-col p-6">
-        <h3 className="text-xl font-bold text-white">
-          <Link href={href ?? `/services/${s.slug}`} className="after:absolute after:inset-0">
-            {s.name}
-          </Link>
-        </h3>
-        <ul className="mt-4 flex-1 space-y-2.5">
-          {s.highlights.slice(0, 4).map((h) => (
-            <li key={h} className="flex gap-2.5 text-sm text-white/80">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
-              {h}
-            </li>
-          ))}
-        </ul>
-        <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-500 group-hover:gap-2.5">
-          Learn more <ArrowRight className="h-4 w-4 transition-all" />
-        </span>
+    <article className="group @container relative flex overflow-hidden rounded-2xl bg-ink-900 text-white shadow-xl shadow-ink-900/10 transition hover:-translate-y-1">
+      <div className="flex min-w-0 flex-1 flex-col @2xl:flex-row">
+        <div className="relative h-44 overflow-hidden @2xl:h-auto @2xl:w-1/2">
+          <Image src={s.image} alt={s.name} fill sizes="(min-width:1024px) 33vw, (min-width:640px) 50vw, 100vw" className="object-cover opacity-70 transition duration-500 group-hover:scale-105 group-hover:opacity-90" />
+          <div className="absolute inset-0 bg-gradient-to-t from-ink-900 to-transparent @2xl:bg-gradient-to-l" />
+          <span className="absolute bottom-4 left-6 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600">
+            <Icon name={s.icon} className="h-6 w-6" />
+          </span>
+        </div>
+        <div className="flex flex-1 flex-col p-6">
+          <h3 className="text-xl font-bold text-white">
+            <Link href={href ?? `/services/${s.slug}`} className="after:absolute after:inset-0">
+              {s.name}
+            </Link>
+          </h3>
+          <ul className="mt-4 flex-1 space-y-2.5">
+            {s.highlights.slice(0, 4).map((h) => (
+              <li key={h} className="flex gap-2.5 text-sm text-white/80">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
+                {h}
+              </li>
+            ))}
+          </ul>
+          <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-500 group-hover:gap-2.5">
+            Learn more <ArrowRight className="h-4 w-4 transition-all" />
+          </span>
+        </div>
       </div>
     </article>
   );
 }
 
+/** All services, or with `cityLink` the ones that have a page for that city. A last card left alone in its row fills it. */
 export function ServicesGrid({ cityLink }: { cityLink?: string }) {
   return (
-    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-      {services.map((s) => (
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>:last-child:nth-child(odd)]:col-span-2 lg:[&>:last-child:nth-child(3n+1)]:col-span-3">
+      {(cityLink ? cityServices : services).map((s) => (
         <ServiceCard key={s.slug} s={s} href={cityLink ? `/services/${s.slug}/${cityLink}` : undefined} />
       ))}
     </div>
+  );
+}
+
+/** Links to every service except the one the page is about. */
+export function OtherServices({ current }: { current: string }) {
+  return (
+    <section className="section">
+      <div className="container-x">
+        <SectionHeading eyebrow="More services" title="Explore other JIS services" />
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {services.filter((s) => s.slug !== current).map((s) => (
+            <Link key={s.slug} href={`/services/${s.slug}`} className="card flex flex-col items-start gap-3">
+              <Icon name={s.icon} className="h-7 w-7 text-brand-600" />
+              <span className="font-semibold text-ink-900">{s.name}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

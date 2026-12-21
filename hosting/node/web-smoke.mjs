@@ -161,7 +161,7 @@ try {
   const asset = home.html.match(/\/_next\/static\/[^"'\s)]+\.(?:css|js)/)[0];
   const assetResponse = await get(web.base, asset);
   assert.match(assetResponse.response.headers.get("cache-control"), /immutable/, "Built files are cached for good");
-  for (const path of ["/about", "/services", "/contact", "/blog", "/gallery", "/clients", "/faq", "/get-a-quote", "/locations", "/industries", "/sitemap.xml", "/robots.txt", "/manifest.webmanifest"]) {
+  for (const path of ["/about", "/services", "/services/payroll-services", "/contact", "/blog", "/gallery", "/clients", "/faq", "/get-a-quote", "/locations", "/industries", "/sitemap.xml", "/robots.txt", "/manifest.webmanifest"]) {
     await get(web.base, path);
   }
   const optimisedLogo = await get(web.base, `/_next/image?url=${encodeURIComponent("/images/logo.png")}&w=640&q=75`, 200, { Accept: "image/avif,image/webp,*/*" });
@@ -171,7 +171,7 @@ try {
   await get(web.base, `/_next/image?url=${encodeURIComponent("/images/logo.png")}&w=640&q=90`, 400);
 
   // ---- Unknown addresses get the full 404 page from the server ----
-  for (const path of ["/services/not-a-service", "/services/security-guard-services/not-a-city", "/locations/not-a-city", "/blog/not-a-post", "/not-a-page"]) {
+  for (const path of ["/services/not-a-service", "/services/security-guard-services/not-a-city", "/services/payroll-services/noida", "/locations/not-a-city", "/blog/not-a-post", "/not-a-page"]) {
     const missing = await get(web.base, path, 404);
     assert.ok(missing.html.includes("<header"), `${path}: the 404 page is rendered on the server with the site header`);
   }
