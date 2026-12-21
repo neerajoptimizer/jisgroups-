@@ -12,6 +12,7 @@ import {
   Sparkles,
   Store,
   Users,
+  Wallet,
   type LucideProps,
 } from "lucide-react";
 
@@ -22,6 +23,7 @@ const icons = {
   users: Users,
   arrowUpDown: ArrowUpDown,
   headset: Headset,
+  wallet: Wallet,
   briefcase: Briefcase,
   hotel: Hotel,
   hardHat: HardHat,

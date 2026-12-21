@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getPost } from "@/lib/blog";
 import { getIndustry } from "@/lib/industries";
 import { getCity } from "@/lib/locations";
-import { getService } from "@/lib/services";
+import { getCityService, getService } from "@/lib/services";
 
 /**
  * Sends addresses that name no service, city, industry or published post to the site's 404 page
@@ -14,7 +14,7 @@ export function proxy(request: NextRequest) {
   const known =
     extra === undefined &&
     (section === "services"
-      ? !!getService(slug) && (sub === undefined || !!getCity(sub))
+      ? (sub === undefined ? !!getService(slug) : !!getCityService(slug) && !!getCity(sub))
       : sub === undefined &&
         (section === "locations" ? !!getCity(slug) : section === "industries" ? !!getIndustry(slug) : section === "blog" ? !!getPost(slug) : true));
   // No route serves this path, so Next.js answers with the 404 page (app/not-found.tsx) and status.

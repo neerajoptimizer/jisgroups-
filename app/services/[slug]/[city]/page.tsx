@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { ServiceDetail } from "@/components/ServiceDetail";
-import { getService } from "@/lib/services";
+import { getCityService } from "@/lib/services";
 import { getCity } from "@/lib/locations";
 import { buildMetadata } from "@/lib/seo";
 import { site } from "@/lib/site";
@@ -9,7 +9,7 @@ type Props = { params: Promise<{ slug: string; city: string }> };
 
 export async function generateMetadata({ params }: Props) {
   const { slug, city: citySlug } = await params;
-  const s = getService(slug);
+  const s = getCityService(slug);
   const c = getCity(citySlug);
   if (!s || !c) return {};
   return buildMetadata({
@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: Props) {
 
 export default async function ServiceCityPage({ params }: Props) {
   const { slug, city: citySlug } = await params;
-  const service = getService(slug);
+  const service = getCityService(slug);
   const city = getCity(citySlug);
   if (!service || !city) notFound();
   return <ServiceDetail service={service} city={city} />;

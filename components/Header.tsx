@@ -20,12 +20,13 @@ function MegaMenu({ menu, onNavigate }: { menu: MenuKey; onNavigate: () => void 
   if (menu === "services") {
     return (
       <div className="grid w-[720px] grid-cols-2 gap-2 p-4">
-        {services.map((s) => (
+        {services.map((s, i) => (
           <Link
             key={s.slug}
             href={`/services/${s.slug}`}
             onClick={onNavigate}
-            className="group flex gap-3 rounded-xl p-3 transition hover:bg-brand-50"
+            // The last of an odd number of services fills its row.
+            className={`group flex gap-3 rounded-xl p-3 transition hover:bg-brand-50 ${i % 2 === 0 && i === services.length - 1 ? "col-span-2" : ""}`}
           >
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink-900 text-white transition group-hover:bg-brand-600">
               <Icon name={s.icon} className="h-5 w-5" />

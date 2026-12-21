@@ -18,7 +18,7 @@ import {
 } from "@/components/sections";
 import { getCity, nearbyCities } from "@/lib/locations";
 import { cityFaqs, cityIntro } from "@/lib/local";
-import { services } from "@/lib/services";
+import { cityServices } from "@/lib/services";
 import { buildMetadata, serviceSchema } from "@/lib/seo";
 
 type Props = { params: Promise<{ city: string }> };
@@ -94,7 +94,7 @@ export default async function CityPage({ params }: Props) {
           <div className="lg:col-span-6">
             <h3 className="font-bold">Services available in {city.name}</h3>
             <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
-              {services.map((s) => (
+              {cityServices.map((s) => (
                 <li key={s.slug}>
                   <Link href={`/services/${s.slug}/${city.slug}`} className="group flex items-center justify-between rounded-xl bg-ink-50 px-4 py-3 text-sm font-medium text-ink-900 hover:bg-brand-50 hover:text-brand-700">
                     {s.name} in {city.name}

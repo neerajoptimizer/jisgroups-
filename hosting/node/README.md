@@ -2,7 +2,7 @@
 
 The website is rendered by the Next.js server (`jis-group-web`, the standalone build) from the content
 database, and this small Node service (`jis-group-api`) runs the captcha, enquiry and admin dashboard
-handlers. Both need Node.js 22.13 or newer, listen on loopback behind Nginx and share the content
+handlers. Both need Node.js 22.12 or newer, listen on loopback behind Nginx and share the content
 database: the API saves the admin's changes, and the website shows them with the next page view.
 
 ## Local development
@@ -87,20 +87,23 @@ the active one. A release contains:
 - `web/`: the contents of `.next/standalone` (`server.js`, its `node_modules`, `.next/`, `public/` and
   `content/`). Its `.next/cache` links to `/var/cache/jis-group`, so optimised images survive releases;
 - `build/node/`: the API;
+- `systemd/`: the two service units below;
 - `nginx-routes.conf`: the Nginx routes that match this release (see [Nginx](#nginx)).
 
 GitHub Actions builds this artifact and `deploy.sh` installs it ([GitHub Actions setup](github-actions.md)).
-The two systemd units in this folder run:
+The two systemd units (`jis-group-web.service` and `jis-group-api.service` in this folder) run:
 
 ```sh
 /usr/bin/node /var/www/jis-group/current/web/server.js                      # jis-group-web, 127.0.0.1:3411
 /usr/bin/node /var/www/jis-group/current/build/node/hosting/node/server.js  # jis-group-api, 127.0.0.1:3410
 ```
 
-Install both in `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and
-`sudo systemctl enable jis-group-web jis-group-api`. Deployments restart both. Restart `jis-group-api`
-after changing its environment. The website unit reads no environment file: it needs none of the API's
-secrets. `deploy.sh` checks that Node.js supports `node:sqlite` (22.13 or newer) before switching.
+Each deployment installs both units in `/etc/systemd/system/` when they are new or changed, reloads
+systemd, enables them and restarts both services; if the deployment rolls back, it puts the previous
+units back. So change them in the repository, not on the server. Restart `jis-group-api` after changing
+its environment file. The website unit reads no environment file: it needs none of the API's secrets.
+Both pass `--experimental-sqlite` (needed by Node.js 22.12, accepted by later versions), and `deploy.sh`
+checks that `node:sqlite` loads before switching.
 
 The smoke scripts start isolated services on ephemeral ports with temporary private data directories.
 Delivery is disabled or mocked; no email or webhook messages are sent.
@@ -326,21 +329,20 @@ replaced (table `revisions`) and an activity entry.
 
 ## Moving the VPS from the static site (one time)
 
-Releases built before the website server were static pages (`out/`) that Nginx served itself. Before the
-first deployment with the website server:
+Releases built before the website server were static pages (`out/`) that Nginx served itself. The first
+deployment with the website server installs the systemd units and the Nginx routes by itself, starts both
+services and checks the site through Nginx; if anything fails, it puts the static release, its units and
+its routes back. It needs Node.js 22.12 or newer at `/usr/bin/node` and stops before changing anything if
+`node:sqlite` does not load (`node --version` shows the version), or if Nginx does not include
+`/etc/nginx/snippets/jis-group-routes.conf` as [nginx.conf](nginx.conf) does.
 
-1. Check `node --version`: install Node.js 22.13 or newer if it is older.
-2. Copy `jis-group-web.service` and the updated `jis-group-api.service` from this folder to
-   `/etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable jis-group-web`.
-   Do not start the website service yet: the current release has no website server.
-3. Recommended: in the site's Nginx file, change both `listen 443 ssl;` pairs to the HTTP/2 lines in
-   `nginx.conf`, then run `sudo nginx -t && sudo systemctl reload nginx`.
-4. Remove `ADMIN_GITHUB_TOKEN`, `ADMIN_GITHUB_REPO` and `ADMIN_GITHUB_BRANCH` from `/etc/jis-group.env`
-   (no longer used) and delete that token on GitHub.
-5. Deploy (push to `main`). The deployment starts both services, installs the new Nginx routes and checks
-   the site through Nginx; if anything fails, it puts the static release and its routes back. The first
-   start fills the content database from `content/` on `main`, which holds every save made with the old
-   dashboard, so pull `main` before pushing.
+- Ask admins not to edit during that deployment. The first start fills the content database from
+  `content/` in the deployed commit: a save made with the old dashboard after that commit stays in Git only.
+- Recommended afterwards: in the site's Nginx file, change both `listen 443 ssl;` pairs to the HTTP/2 lines
+  in `nginx.conf`, then run `sudo nginx -t && sudo systemctl reload nginx`.
+- Remove `ADMIN_GITHUB_TOKEN`, `ADMIN_GITHUB_REPO` and `ADMIN_GITHUB_BRANCH` from `/etc/jis-group.env`
+  (no longer used) and delete that token on GitHub.
+- Set up the [content database backup](#content-database).
 
 ### Migrating from the blog-only dashboard
 

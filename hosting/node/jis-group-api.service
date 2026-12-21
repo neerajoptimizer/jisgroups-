@@ -14,8 +14,9 @@ Environment=ENQUIRY_DATA_DIR=/var/lib/jis-group/enquiries
 # Admin saves go to this database; jis-group-web renders the website from it.
 Environment=CONTENT_DB_PATH=/var/lib/jis-group/content.db
 Environment=CONTENT_SEED_DIR=/var/www/jis-group/current/web/content
-# node:sqlite prints an experimental-feature notice on Node.js 22.
-Environment=NODE_OPTIONS=--disable-warning=ExperimentalWarning
+# The content database uses node:sqlite: Node.js 22.5 to 22.12 need the flag, later versions accept it;
+# the notice it prints on Node.js 22 is hidden. (Quoted: systemd splits unquoted values at spaces.)
+Environment="NODE_OPTIONS=--experimental-sqlite --disable-warning=ExperimentalWarning"
 EnvironmentFile=/etc/jis-group.env
 StateDirectory=jis-group
 StateDirectoryMode=0700

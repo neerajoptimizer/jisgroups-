@@ -31,7 +31,7 @@ export const generateMetadata = () => buildMetadata({
 const homeFaqs = [
   {
     q: "What services does JIS Group provide?",
-    a: "We provide security guard services, housekeeping services, integrated facility management, manpower outsourcing, lift operators and admin & office support staff for corporates and institutions across India.",
+    a: "We provide security guard services, housekeeping services, integrated facility management, manpower outsourcing, lift operators, admin & office support staff and payroll services for corporates and institutions across India.",
   },
   {
     q: "Do you provide services outside Delhi NCR?",

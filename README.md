@@ -26,8 +26,8 @@ are disabled locally. Restart the command after changing server code or environm
 | --- | --- |
 | `/` | Home: hero + proposal form, stats, clients, about, services, why JIS, industries, testimonial, process, PAN India cities, gallery, map + quote form, FAQ, blog |
 | `/about`, `/clients`, `/gallery`, `/contact`, `/get-a-quote`, `/careers`, `/faq` | Company pages |
-| `/services`, `/services/[service]` | 6 detailed service pages |
-| `/services/[service]/[city]` | 240 local landing pages, e.g. `/services/security-guard-services/mumbai` |
+| `/services`, `/services/[service]` | 7 detailed service pages; payroll is not a staffing service and has its own page, `app/services/payroll-services` |
+| `/services/[service]/[city]` | 240 local landing pages, e.g. `/services/security-guard-services/mumbai` (all services except payroll) |
 | `/industries`, `/industries/[industry]` | 7 industry pages |
 | `/locations`, `/locations/[city]` | 40 city hub pages across all regions |
 | `/blog`, `/blog/[slug]` | Guides for admin & facility managers |
@@ -53,7 +53,7 @@ and locations are defined in code:
 - `content/settings.json` — the initial business/contact details, SEO, social links, page title overrides, registrations, clients, gallery, testimonials, banners and homepage highlights. An empty content database is filled from it once; after that, edit them in `/admin`
 - `lib/site.ts` — reads the settings from the content database for the website and enquiry emails; navigation is defined in `lib/site-data.ts`
 - `lib/settings-schema.ts` — shared settings validation used by the admin forms and API
-- `lib/services.ts` — services, roles, benefits, process, FAQs
+- `lib/services.ts` — services, roles, benefits, process, FAQs; `cityPages: false` gives a service one page for all of India instead of a page per city
 - `lib/industries.ts` — industries
 - `lib/locations.ts` — cities (add a city here → its city page + 6 service pages + sitemap entries are generated automatically)
 - `content/blog/*.md` — the initial blog articles (also copied into an empty content database once); new and edited posts are written in the `/admin` dashboard, and `lib/blog.ts` loads them from the database
@@ -126,7 +126,7 @@ Node inbox unless a storage integration is added.
 ## Hosting
 
 The website is rendered by a Node.js server from the content database, so it needs a host that runs Node.js
-22.13 or newer. Static hosting (the former `out/` export, cPanel/Apache) is no longer supported; the PHP and
+22.12 or newer. Static hosting (the former `out/` export, cPanel/Apache) is no longer supported; the PHP and
 Cloudflare adapters only provide the enquiry endpoints.
 
 The production domain is `https://jisgroup.in`, on a VPS. Nginx forwards pages to the website server

@@ -15,8 +15,9 @@ Environment=NEXT_TELEMETRY_DISABLED=1
 # Shared with jis-group-api, which saves the admin's changes to it.
 Environment=CONTENT_DB_PATH=/var/lib/jis-group/content.db
 Environment=CONTENT_SEED_DIR=/var/www/jis-group/current/web/content
-# node:sqlite prints an experimental-feature notice on Node.js 22.
-Environment=NODE_OPTIONS=--disable-warning=ExperimentalWarning
+# The content database uses node:sqlite: Node.js 22.5 to 22.12 need the flag, later versions accept it;
+# the notice it prints on Node.js 22 is hidden. (Quoted: systemd splits unquoted values at spaces.)
+Environment="NODE_OPTIONS=--experimental-sqlite --disable-warning=ExperimentalWarning"
 # No EnvironmentFile: the website needs none of the API's secrets.
 StateDirectory=jis-group
 StateDirectoryMode=0700

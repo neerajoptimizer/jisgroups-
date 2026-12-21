@@ -7,7 +7,7 @@ import { buildMetadata } from "@/lib/seo";
 export const generateMetadata = () => buildMetadata({
   title: "Our Services — Security, Housekeeping, Facility Management & Manpower Outsourcing",
   description:
-    "Explore JIS services: security guard services, housekeeping, integrated facility management, manpower outsourcing, lift operators and admin support staff across India.",
+    "Explore JIS services: security guard services, housekeeping, integrated facility management, manpower outsourcing, lift operators, admin support staff and payroll across India.",
   path: "/services",
 });
 
@@ -34,7 +34,7 @@ export default function ServicesPage() {
               <thead className="bg-ink-900 text-white">
                 <tr>
                   <th scope="col" className="p-4 font-semibold">Service</th>
-                  <th scope="col" className="p-4 font-semibold">Typical roles</th>
+                  <th scope="col" className="p-4 font-semibold">What you get</th>
                   <th scope="col" className="p-4 font-semibold">Best for</th>
                   <th scope="col" className="p-4" />
                 </tr>
