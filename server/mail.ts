@@ -4,8 +4,7 @@ import { ENQUIRY_ID_RE } from "../lib/enquiries";
 
 /**
  * Enquiry emails over HTTP APIs (Cloudflare Workers cannot use SMTP libraries).
- * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY) → FormSubmit (no account needed;
- * one-time "Activate Form" click in the inbox).
+ * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY). With neither, no email is sent.
  */
 export type Data = Partial<Record<string, string>>;
 
@@ -111,39 +110,11 @@ async function sendResend(env: Env, m: Mail) {
 
 const apiProvider = (env: Env) => (env.BREVO_API_KEY ? sendBrevo : env.RESEND_API_KEY ? sendResend : null);
 
-async function sendViaFormSubmit(env: Env, d: Data) {
-  const payload: Record<string, string> = {
-    _subject: subjectOf(d),
-    _template: "table",
-    _captcha: "false",
-  };
-  for (const [k, label] of Object.entries(LABELS)) if (d[k]) payload[label] = d[k]!;
-  const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(ownerInbox(env))}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", Origin: site.url, Referer: `${site.url}${d.page || "/"}` },
-    body: JSON.stringify(payload),
-  });
-  const j = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string };
-  if (!res.ok || String(j.success) !== "true") throw new Error(`FormSubmit: ${j.message || res.status}`);
-}
-
-/** Deliver an enquiry to the business inbox. Returns false if delivery is disabled or awaits activation. */
+/** Deliver an enquiry to the business inbox. Returns false when no email provider is configured. */
 export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
   const send = apiProvider(env);
-  if (send) {
-    await send(env, { to: ownerInbox(env), ...ownerEmail(d) });
-    return true;
-  }
-  if (env.FORMSUBMIT_DISABLED) return false;
-  try {
-    await sendViaFormSubmit(env, d);
-  } catch (err) {
-    if (err instanceof Error && /activat/i.test(err.message)) {
-      console.error("[enquiry] FormSubmit not activated yet.");
-      return false;
-    }
-    throw err;
-  }
+  if (!send) return false;
+  await send(env, { to: ownerInbox(env), ...ownerEmail(d) });
   return true;
 }
 
@@ -155,7 +126,7 @@ export type ReplyMailResult = {
 
 const replyAddress = (value: string) => value.length <= 254 && /^[^\s@<>,;:"\\\x00-\x1f\x7f]+@[^\s@<>,;:"\\\x00-\x1f\x7f]+\.[^\s@<>,;:"\\\x00-\x1f\x7f]+$/.test(value);
 
-/** A reply needs an explicitly configured sender and an email API; FormSubmit is receipt-only. */
+/** A reply needs an explicitly configured sender and an email API. */
 export function getReplyDelivery(env: Env, preview = false): { mode: "preview" | "email" | "unconfigured"; from?: string } {
   if (preview) return { mode: "preview" };
   if (!env.EMAIL_FROM?.trim() || /[\r\n\x00]/.test(env.EMAIL_FROM) || !apiProvider(env)) return { mode: "unconfigured" };

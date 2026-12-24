@@ -11,7 +11,6 @@ export type Env = {
   ADMIN_REPLY_TO?: string;
   BREVO_API_KEY?: string;
   RESEND_API_KEY?: string;
-  FORMSUBMIT_DISABLED?: string;
   ENQUIRY_WEBHOOK_URL?: string;
   /** Days an open enquiry blocks a new one from the same phone number or email (default 30; 0 accepts repeats). */
   ENQUIRY_REPEAT_DAYS?: string;

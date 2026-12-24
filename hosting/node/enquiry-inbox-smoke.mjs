@@ -22,7 +22,6 @@ const env = {
   BREVO_API_KEY: "fake-key",
   ENQUIRY_TO_EMAIL: "owner@example.test",
   EMAIL_FROM: "Inbox Test <sender@example.test>",
-  FORMSUBMIT_DISABLED: "1",
 };
 const originalFetch = globalThis.fetch;
 const originalError = console.error;
@@ -31,9 +30,8 @@ const logs = [];
 let deliveryMode = "success";
 globalThis.fetch = async (input, init) => {
   const url = String(input);
-  assert.ok(url === "https://api.brevo.com/v3/smtp/email" || url === "https://formsubmit.co/ajax/owner%40example.test", `Unexpected external request: ${url}`);
+  assert.ok(url === "https://api.brevo.com/v3/smtp/email", `Unexpected external request: ${url}`);
   deliveries.push({ url, body: JSON.parse(init.body) });
-  if (deliveryMode === "activation") return Response.json({ success: false, message: "Please activate the form" });
   return deliveryMode === "success" ? Response.json({ messageId: "mock-only" }) : new Response("Mock provider unavailable", { status: 503 });
 };
 console.error = (...args) => { logs.push(args.map(String).join(" ")); };
@@ -110,7 +108,7 @@ async function startApi() {
       ADMIN_ALLOWED_IPS: "",
       // The inbox must work even when website content cannot be edited: this database path is unusable.
       CONTENT_DB_PATH: join(fixture, "content-unavailable", "content.db"), CONTENT_SEED_DIR: resolve("content"),
-      BREVO_API_KEY: "", RESEND_API_KEY: "", ENQUIRY_WEBHOOK_URL: "", FORMSUBMIT_DISABLED: "1",
+      BREVO_API_KEY: "", RESEND_API_KEY: "", ENQUIRY_WEBHOOK_URL: "",
       RECAPTCHA_SITE_KEY: "", RECAPTCHA_SECRET_KEY: "",
     },
     stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
@@ -182,12 +180,13 @@ try {
   assert.equal((await store.get(duplicateId)).notification, "sent");
   assert.equal((await store.list()).total, 3);
 
-  // Activation errors are failures, and logs must never contain submitted personal information.
-  deliveryMode = "activation";
-  const activationId = randomUUID();
-  await expect(post({ ...person(short), submissionId: activationId }, { env: { ...env, BREVO_API_KEY: "", FORMSUBMIT_DISABLED: "" } }));
-  assert.equal((await store.get(activationId)).notification, "failed");
-  assert.ok(logs.some((line) => line.includes("not activated")));
+  // With no email provider the enquiry is still saved, nothing is sent out, and the notification is marked failed.
+  // Logs must never contain submitted personal information.
+  const unconfiguredId = randomUUID();
+  const beforeUnconfigured = deliveries.length;
+  assert.deepEqual(await expect(post({ ...person(short), submissionId: unconfiguredId }, { env: { ...env, BREVO_API_KEY: "" } })), { ok: true });
+  assert.equal((await store.get(unconfiguredId)).notification, "failed");
+  assert.equal(deliveries.length, beforeUnconfigured);
   assert.ok(logs.every((line) => !line.includes(short.name) && !line.includes(short.phone) && !line.includes(business.email)));
 
   // A real atomic-write failure leaves no record or temporary file and sends nothing.
@@ -365,7 +364,7 @@ try {
   assert.deepEqual(JSON.parse(await readFile(join(fixture, "process-private", `${processId}.json`), "utf8")), processWithDraft);
   await stop(api.child);
 
-  console.log("Enquiry inbox checks passed: validated forms, durable receipt, concurrent deduplication, one open request per person, failed notification/activation, atomic-save failure, rate limit, admin-only access, search/paging/status/notes, conflicts, Unicode limits, private paths and real process restart. Temporary files and mocked delivery only.");
+  console.log("Enquiry inbox checks passed: validated forms, durable receipt, concurrent deduplication, one open request per person, failed or unconfigured notification, atomic-save failure, rate limit, admin-only access, search/paging/status/notes, conflicts, Unicode limits, private paths and real process restart. Temporary files and mocked delivery only.");
 } finally {
   globalThis.fetch = originalFetch;
   console.error = originalError;

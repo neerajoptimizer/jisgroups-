@@ -116,9 +116,9 @@ starting the service as the unprivileged `jisgroup` account. Set
 - `BREVO_API_KEY` or `RESEND_API_KEY`, plus `EMAIL_FROM` with a verified sender;
 - `ENQUIRY_TO_EMAIL` for the destination;
 - `RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET_KEY` to use reCAPTCHA instead of math;
-- `ENQUIRY_WEBHOOK_URL` for an optional additional delivery destination;
-- `FORMSUBMIT_DISABLED=1` to disable the default FormSubmit fallback, which
-  otherwise needs one-time inbox activation.
+- `ENQUIRY_WEBHOOK_URL` for an optional additional delivery destination.
+
+Without a Brevo or Resend key no enquiry email is sent; enquiries are still saved in the admin inbox.
 
 `SMTP_*` variables are not used by these handlers. The canonical origin, `NEXT_PUBLIC_SITE_URL`, is
 read when the website is built (the workflow sets `https://jisgroup.in`). The shared handler accepts
@@ -210,7 +210,7 @@ To send email directly from the production dashboard, configure `BREVO_API_KEY` 
 and a verified `EMAIL_FROM` in `/etc/jis-group.env`, then restart the API. These are the same provider
 settings used by enquiry notifications. Set optional `ADMIN_REPLY_TO` to the business mailbox that should
 receive customer responses; it defaults to `ENQUIRY_TO_EMAIL` (or the configured business inbox).
-FormSubmit and `ENQUIRY_WEBHOOK_URL` do not support customer replies. With no configured email provider,
+`ENQUIRY_WEBHOOK_URL` does not support customer replies. With no configured email provider,
 drafts and external compose/log actions still work.
 
 Local development disables direct sending by default, even when provider credentials are present. To

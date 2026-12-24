@@ -15,7 +15,6 @@ const env = {
   ENQUIRY_TO_EMAIL: "business@example.test",
   EMAIL_FROM: "JIS Test <sender@example.test>",
   ENQUIRY_WEBHOOK_URL: "https://crm.example.test/leads",
-  FORMSUBMIT_DISABLED: "1",
 };
 let ip = 0;
 const post = (body, options = {}) => onRequestPost({
@@ -101,7 +100,7 @@ try {
   console.error = () => {};
   try {
     const undelivered = { ...lead, phone: "+91 91234 56789", email: "undelivered@example.test" };
-    assert.equal((await post(undelivered, { env: { FORMSUBMIT_DISABLED: "1" } })).status, 502, "No delivery must not be reported as success");
+    assert.equal((await post(undelivered, { env: { ENQUIRY_TO_EMAIL: "business@example.test" } })).status, 502, "No delivery must not be reported as success");
     assert.equal((await post(undelivered)).status, 200, "A failed attempt must not block trying again");
   } finally {
     console.error = originalError;

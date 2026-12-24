@@ -103,7 +103,6 @@ async function startApi() {
       BREVO_API_KEY: "",
       RESEND_API_KEY: "",
       ENQUIRY_WEBHOOK_URL: "",
-      FORMSUBMIT_DISABLED: "1",
     }),
   });
   const deadline = Date.now() + 15_000;
