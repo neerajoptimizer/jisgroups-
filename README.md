@@ -88,9 +88,19 @@ provide enquiry/captcha endpoints only; the dashboard requires `/api/admin/*` fr
 ## Enquiry forms
 
 Business quote forms ask for company name, your name, phone, work email, city and staff required.
-Other enquiry forms retain name, phone and city / location, plus an optional message; on service pages
-the service is sent automatically. They post to `/api/enquiry` (validation, honeypot, basic rate limit), then redirect
-to `/thank-you` after a confirmed successful response. The Node API first saves each valid submission to a
+Other enquiry forms retain name, phone and city / location, plus an optional email and message; on service pages
+the service is sent automatically. They post to `/api/enquiry` (validation, honeypot, basic rate limit).
+
+Lead conversion tracking: only after the server confirms a lead, the form sends `generate_lead` to Google Tag
+Manager once and waits for its tags (at most about 2.5 seconds if Tag Manager is blocked), then opens
+`/thank-you` with a full page load (`window.location.assign`, never router navigation), so page-load triggers
+fire there. Tag Manager starts at once on that page. The address keeps ad click and campaign parameters
+(`gclid`, `gbraid`, `wbraid`, `utm_*`, …) from the form page, or else from the page the visit landed on, and cookies
+are untouched. Failed, rejected and repeat submissions stay on the form. The thank-you page is served once per
+lead: the form sets a short-lived `jis_lead` cookie and `proxy.ts` removes it when serving the page, so opening
+`/thank-you` directly, reloading it or returning to it later sends the visitor to the home page.
+
+The Node API first saves each valid submission to a
 private persistent inbox. Admins can search it, mark enquiries new/contacted/closed and add internal notes;
 editors cannot access it. Filter or select enquiries to export CSV, change statuses in bulk, save reply
 drafts and review reply history. The inbox is stored separately from the website content.

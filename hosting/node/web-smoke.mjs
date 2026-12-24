@@ -175,6 +175,20 @@ try {
     assert.ok(missing.html.includes("<header"), `${path}: the 404 page is rendered on the server with the site header`);
   }
 
+  // ---- The thank-you page is served once per lead, never when opened directly ----
+  // Behind Nginx (the host and https come in headers), home must still be this site's address.
+  for (const headers of [{}, { Host: "jisgroup.in", "X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9" }]) {
+    const origin = headers.Host ? "https://jisgroup.in" : web.base;
+    const direct = await get(web.base, "/thank-you?gclid=test-click&utm_source=google", 307, headers);
+    const home = new URL(direct.response.headers.get("location"), `${origin}/thank-you`);
+    assert.equal(home.href, `${origin}/?gclid=test-click&utm_source=google`, "Opened directly, the thank-you page sends the visitor home, keeping ad parameters");
+  }
+  const thanks = await get(web.base, "/thank-you?gclid=test-click", 200, { Cookie: "jis_lead=1" });
+  assert.ok(thanks.html.includes("received your enquiry"), "After a lead, the thank-you page is served");
+  assert.ok(thanks.html.includes(`gtm.js?id=`) && thanks.html.includes(JSON.stringify(seedSettings.seo.gtmId)), "Tag Manager loads on the thank-you page");
+  assert.match(thanks.response.headers.get("set-cookie") || "", /^jis_lead=;.*Path=\/thank-you.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i, "Serving it removes the lead cookie, so a reload counts no second conversion");
+  assert.match(thanks.response.headers.get("cache-control") || "", /no-store/);
+
   // ---- A settings save is on the website with the next request ----
   const current = await (await admin("/settings")).json();
   const settings = structuredClone(current.settings);
