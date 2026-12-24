@@ -31,7 +31,7 @@ City-specific pages and other service pages retain their existing content and sh
 | Six-field enquiries | Optional business mode in `components/EnquiryForm.tsx`: company, name, phone, work email, city and staff count; service supplied automatically |
 | Delivery and validation | `functions/api/enquiry.ts`, `server/mail.ts` and `hosting/php/api/enquiry.php` retain all six fields; Node uses the shared handler; honeypot, origin checks and rate limits remain |
 | Mobile contact bar | Original styling in `components/MobileActions.tsx`; Free Quote targets the inline form on these four routes, using `lib/landing-routes.ts` |
-| Tracking | `components/ContactLink.tsx` and `lib/track.ts` emit contact events; successful submissions emit `generate_lead` |
+| Tracking | `components/ContactLink.tsx` and `lib/track.ts` emit contact events; successful submissions emit `generate_lead` once, then open `/thank-you` with a full page load (see README, Enquiry forms) |
 | Public layout | `components/PublicOnly.tsx` preserves the original public header/footer and excludes only the admin dashboard |
 
 No registration numbers or named customer endorsements were invented. Existing role-based testimonials remain; licence details and additional named testimonials require business-provided information.

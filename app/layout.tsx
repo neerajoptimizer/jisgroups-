@@ -10,6 +10,7 @@ import { WhatsAppFloat } from "@/components/WhatsApp";
 import { MobileActions } from "@/components/MobileActions";
 import { seoSettings, site, siteContact } from "@/lib/site";
 import { organizationSchema, websiteSchema } from "@/lib/seo";
+import { AD_PARAM, AD_PARAMS_KEY, THANK_YOU_PATH } from "@/lib/track";
 
 // Every page is rendered when it is requested, from the content database, so a save in /admin is
 // live on the next page load. (Nothing is prerendered at build time: the build has no database.)
@@ -63,13 +64,19 @@ export const viewport: Viewport = {
 /**
  * Google Tag Manager, started once the page has loaded (and the browser is idle), so the tags do not
  * compete with the page's own images, fonts and scripts. Events sent before then wait in dataLayer.
+ * On the thank-you page it starts at once: that page load is the lead conversion.
+ * The ad click and campaign parameters a visit lands with (gclid, utm_source, …) are kept for this tab,
+ * so the thank-you page address still carries them after browsing on (lib/track.ts).
  * Not on /admin: the admin dashboard should not load third-party tags.
  */
 const gtmLoader = (id: string) =>
   `if(location.pathname.split('/')[1]!=='admin')(function(w,d,i){w.dataLayer=w.dataLayer||[];` +
+  `try{var q=[];new URLSearchParams(location.search).forEach(function(v,k){if(${AD_PARAM}.test(k))q.push(encodeURIComponent(k)+'='+encodeURIComponent(v))});` +
+  `if(q.length)sessionStorage.setItem(${JSON.stringify(AD_PARAMS_KEY)},q.join('&'))}catch(e){}` +
   `w.dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});` +
   `function load(){var j=d.createElement('script');j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+encodeURIComponent(i);d.head.appendChild(j)}` +
   `function idle(){'requestIdleCallback' in w?w.requestIdleCallback(load,{timeout:2000}):setTimeout(load,200)}` +
+  `location.pathname===${JSON.stringify(THANK_YOU_PATH)}?load():` +
   `d.readyState==='complete'?idle():w.addEventListener('load',idle,{once:true})})(window,document,${JSON.stringify(id)});`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

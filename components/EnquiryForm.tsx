@@ -1,10 +1,9 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleCheck, Loader2, Phone, Send } from "lucide-react";
 import { enquiryContactKeys, repeatEnquiryMessage } from "@/lib/enquiry-contact";
-import { trackContact, trackLead } from "@/lib/track";
+import { openThankYouPage, trackContact, trackLead } from "@/lib/track";
 import { useSiteContact } from "./SiteContact";
 import { FormTrust } from "./FormTrust";
 
@@ -75,11 +74,22 @@ export function EnquiryForm({
   staffLabel?: string;
 }) {
   const site = useSiteContact();
-  const router = useRouter();
   const submitting = useRef(false);
   const submission = useRef<{ payload: string; id: string } | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "error" | "duplicate">("idle");
   const [error, setError] = useState("");
+
+  // Coming back from the thank-you page, a browser may show this page from its memory, as it was
+  // left (still "Sending…"). Start afresh then: that lead is already sent.
+  useEffect(() => {
+    const restored = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      submitting.current = false;
+      setStatus("idle");
+    };
+    window.addEventListener("pageshow", restored);
+    return () => window.removeEventListener("pageshow", restored);
+  }, []);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -118,11 +128,14 @@ export function EnquiryForm({
         return;
       }
       if (!res.ok || json.ok !== true) throw new Error(json.error || "Something went wrong. Please call us instead.");
+      // The server has saved the lead. Send generate_lead once and let its tags finish, then open the
+      // thank-you page as a new page load, where the conversion tags fire. The button stays on
+      // "Sending…" meanwhile, and submitting stays set, so this lead cannot be sent or counted twice.
       rememberSent(hashes);
-      trackLead(source, { service: String(data.service || ""), city: String(data.city || "") });
       submission.current = null;
+      await trackLead(source, { service: String(data.service || ""), city: String(data.city || "") });
       form.reset();
-      router.push("/thank-you");
+      openThankYouPage();
     } catch (err) {
       submitting.current = false;
       setStatus("error");
