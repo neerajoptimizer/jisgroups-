@@ -22,7 +22,6 @@ const env = {
   BREVO_API_KEY: "fake-key",
   ENQUIRY_TO_EMAIL: "owner@example.test",
   EMAIL_FROM: "Inbox Test <sender@example.test>",
-  FORMSUBMIT_DISABLED: "1",
 };
 const originalFetch = globalThis.fetch;
 const originalError = console.error;
@@ -31,9 +30,8 @@ const logs = [];
 let deliveryMode = "success";
 globalThis.fetch = async (input, init) => {
   const url = String(input);
-  assert.ok(url === "https://api.brevo.com/v3/smtp/email" || url === "https://formsubmit.co/ajax/owner%40example.test", `Unexpected external request: ${url}`);
+  assert.ok(url === "https://api.brevo.com/v3/smtp/email", `Unexpected external request: ${url}`);
   deliveries.push({ url, body: JSON.parse(init.body) });
-  if (deliveryMode === "activation") return Response.json({ success: false, message: "Please activate the form" });
   return deliveryMode === "success" ? Response.json({ messageId: "mock-only" }) : new Response("Mock provider unavailable", { status: 503 });
 };
 console.error = (...args) => { logs.push(args.map(String).join(" ")); };
@@ -110,7 +108,7 @@ async function startApi() {
       ADMIN_ALLOWED_IPS: "",
       // The inbox must work even when website content cannot be edited: this database path is unusable.
       CONTENT_DB_PATH: join(fixture, "content-unavailable", "content.db"), CONTENT_SEED_DIR: resolve("content"),
-      BREVO_API_KEY: "", RESEND_API_KEY: "", ENQUIRY_WEBHOOK_URL: "", FORMSUBMIT_DISABLED: "1",
+      BREVO_API_KEY: "", RESEND_API_KEY: "", ENQUIRY_WEBHOOK_URL: "",
       RECAPTCHA_SITE_KEY: "", RECAPTCHA_SECRET_KEY: "",
     },
     stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
@@ -166,28 +164,31 @@ try {
   assert.deepEqual(await expect(post({ ...failedLead, submissionId: failedId })), { ok: true });
   assert.deepEqual((await store.get(failedId)).data, failedLead);
   assert.equal((await store.get(failedId)).notification, "failed");
-  assert.equal(deliveries.length, 1);
+  // One business notification and one thank-you email were tried; neither failure fails the request.
+  assert.deepEqual(deliveries.map((d) => d.body.to[0].email).sort(), [failedLead.email, "owner@example.test"].sort());
+  assert.ok(logs.includes("[enquiry] Confirmation email failed."));
 
-  // Concurrent/retried requests with the same ID create one record and send one notification.
+  // Concurrent/retried requests with the same ID create one record and send one notification and one thank-you email.
   deliveryMode = "success";
   const duplicateId = randomUUID();
   const retried = person(business);
   const beforeDuplicate = deliveries.length;
   const replies = await Promise.all(Array.from({ length: 6 }, () => post({ ...retried, submissionId: duplicateId })));
   for (const reply of replies) assert.deepEqual(await expect(reply), { ok: true });
-  assert.equal(deliveries.length, beforeDuplicate + 1);
+  assert.deepEqual(deliveries.slice(beforeDuplicate).map((d) => d.body.to[0].email).sort(), [retried.email, "owner@example.test"].sort());
   await expect(post({ ...retried, submissionId: duplicateId }));
-  assert.equal(deliveries.length, beforeDuplicate + 1);
+  assert.equal(deliveries.length, beforeDuplicate + 2);
   await expect(post({ ...retried, company: "Changed company", submissionId: duplicateId }), 409);
   assert.equal((await store.get(duplicateId)).notification, "sent");
   assert.equal((await store.list()).total, 3);
 
-  // Activation errors are failures, and logs must never contain submitted personal information.
-  deliveryMode = "activation";
-  const activationId = randomUUID();
-  await expect(post({ ...person(short), submissionId: activationId }, { env: { ...env, BREVO_API_KEY: "", FORMSUBMIT_DISABLED: "" } }));
-  assert.equal((await store.get(activationId)).notification, "failed");
-  assert.ok(logs.some((line) => line.includes("not activated")));
+  // With no email provider the enquiry is still saved, nothing is sent out, and the notification is marked failed.
+  // Logs must never contain submitted personal information.
+  const unconfiguredId = randomUUID();
+  const beforeUnconfigured = deliveries.length;
+  assert.deepEqual(await expect(post({ ...person(short), submissionId: unconfiguredId }, { env: { ...env, BREVO_API_KEY: "" } })), { ok: true });
+  assert.equal((await store.get(unconfiguredId)).notification, "failed");
+  assert.equal(deliveries.length, beforeUnconfigured);
   assert.ok(logs.every((line) => !line.includes(short.name) && !line.includes(short.phone) && !line.includes(business.email)));
 
   // A real atomic-write failure leaves no record or temporary file and sends nothing.
@@ -235,7 +236,7 @@ try {
   }
   assert.deepEqual(await expect(repeatPost({ ...first, submissionId: firstId })), { ok: true }, "A retried submission still succeeds");
   assert.equal((await repeatStore.list()).total, 1);
-  assert.equal(deliveries.length, beforeRepeats + 1, "Repeats must not notify the business");
+  assert.equal(deliveries.length, beforeRepeats + 2, "Repeats must not notify the business or email the visitor again");
   const newcomer = { ...short, name: "Simultaneous Buyer", phone: "+91 97000 00001" };
   const together = await Promise.all(Array.from({ length: 5 }, () => repeatPost(newcomer)));
   assert.deepEqual(together.map((response) => response.status).sort(), [200, 409, 409, 409, 409]);
@@ -365,7 +366,7 @@ try {
   assert.deepEqual(JSON.parse(await readFile(join(fixture, "process-private", `${processId}.json`), "utf8")), processWithDraft);
   await stop(api.child);
 
-  console.log("Enquiry inbox checks passed: validated forms, durable receipt, concurrent deduplication, one open request per person, failed notification/activation, atomic-save failure, rate limit, admin-only access, search/paging/status/notes, conflicts, Unicode limits, private paths and real process restart. Temporary files and mocked delivery only.");
+  console.log("Enquiry inbox checks passed: validated forms, durable receipt, concurrent deduplication, one open request per person, failed or unconfigured notification, atomic-save failure, rate limit, admin-only access, search/paging/status/notes, conflicts, Unicode limits, private paths and real process restart. Temporary files and mocked delivery only.");
 } finally {
   globalThis.fetch = originalFetch;
   console.error = originalError;

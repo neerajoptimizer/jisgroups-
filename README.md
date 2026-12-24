@@ -112,8 +112,8 @@ below. Email/WhatsApp compose links let an admin send
 externally; use **Log as sent externally** only after sending. Incoming customer email replies are not
 synced into this inbox. See [reply setup and behavior](hosting/node/README.md#enquiry-exports-and-replies).
 
-`ENQUIRY_WEBHOOK_URL` can additionally forward each enquiry as JSON. Without an email API key,
-the production Node and Cloudflare handlers use FormSubmit, which requires one-time inbox activation.
+`ENQUIRY_WEBHOOK_URL` can additionally forward each enquiry as JSON. Without a Brevo or Resend API key,
+no enquiry email is sent; the Node API still saves every enquiry in the `/admin` inbox.
 The PHP and Cloudflare adapters retain their delivery-only behavior; they do not provide the persistent
 Node inbox unless a storage integration is added.
 

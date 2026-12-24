@@ -17,7 +17,7 @@ const env = {
   ADMIN_USERS: `owner:admin:${hash},writer:editor:${hash}`,
   ADMIN_SESSION_SECRET: "isolated-workflow-test-session-secret-at-least-32-characters",
   BREVO_API_KEY: "fake-brevo-key", EMAIL_FROM: "JIS Test <sender@example.test>",
-  ENQUIRY_TO_EMAIL: "owner@example.test", ADMIN_REPLY_TO: "responses@example.test", FORMSUBMIT_DISABLED: "1",
+  ENQUIRY_TO_EMAIL: "owner@example.test", ADMIN_REPLY_TO: "responses@example.test",
 };
 const originalFetch = globalThis.fetch;
 const originalError = console.error;

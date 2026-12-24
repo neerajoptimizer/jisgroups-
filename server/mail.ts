@@ -4,8 +4,7 @@ import { ENQUIRY_ID_RE } from "../lib/enquiries";
 
 /**
  * Enquiry emails over HTTP APIs (Cloudflare Workers cannot use SMTP libraries).
- * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY) → FormSubmit (no account needed;
- * one-time "Activate Form" click in the inbox).
+ * Provider order: Brevo (BREVO_API_KEY) → Resend (RESEND_API_KEY). With neither, no email is sent.
  */
 export type Data = Partial<Record<string, string>>;
 
@@ -75,6 +74,30 @@ ${table(rowsOf(d))}
   return { subject, html, text: `${heading}\n\n${rowsOf(d).map(([k, v]) => `${k}: ${v}`).join("\n")}` };
 }
 
+// What the visitor's thank-you email repeats back: short fields only, never the free-text message.
+const CONFIRM_FIELDS = ["service", "company", "phone", "city", "staffRequired"] as const;
+
+function confirmationEmail(d: Data) {
+  const subject = `Thank you for contacting ${site.name}`;
+  const rows = CONFIRM_FIELDS.filter((k) => d[k]).map((k) => [LABELS[k], d[k]!] as [string, string]);
+  const greeting = `Dear ${d.name || "Sir/Madam"},`;
+  const intro = "Thank you for your enquiry. We have received your request and our team will get back to you shortly.";
+  const urgent = `For anything urgent, call or WhatsApp us on ${site.phone}.`;
+  const html = layout(
+    "We have received your enquiry",
+    `<p style="margin:0 0 12px;font-size:15px">${esc(greeting)}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6">${esc(intro)}</p>
+${rows.length ? `<p style="margin:0 0 8px;font-size:14px;font-weight:bold">Your request</p>${table(rows)}` : ""}
+<p style="margin:20px 0 0;font-size:15px;line-height:1.6">${esc(urgent)}</p>
+<p style="margin:20px 0 0">
+<a href="${site.phoneHref}" style="display:inline-block;background:#d91414;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Call ${esc(site.phone)}</a>
+</p>
+<p style="margin:24px 0 0;font-size:15px">Regards,<br>${esc(site.name)} team</p>`,
+  );
+  const text = [greeting, "", intro, "", ...rows.map(([k, v]) => `${k}: ${v}`), ...(rows.length ? [""] : []), urgent, "", `Regards,\n${site.name} team`].join("\n");
+  return { subject, html, text };
+}
+
 type Mail = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
 function parseFrom(env: Env) {
@@ -111,39 +134,11 @@ async function sendResend(env: Env, m: Mail) {
 
 const apiProvider = (env: Env) => (env.BREVO_API_KEY ? sendBrevo : env.RESEND_API_KEY ? sendResend : null);
 
-async function sendViaFormSubmit(env: Env, d: Data) {
-  const payload: Record<string, string> = {
-    _subject: subjectOf(d),
-    _template: "table",
-    _captcha: "false",
-  };
-  for (const [k, label] of Object.entries(LABELS)) if (d[k]) payload[label] = d[k]!;
-  const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(ownerInbox(env))}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", Origin: site.url, Referer: `${site.url}${d.page || "/"}` },
-    body: JSON.stringify(payload),
-  });
-  const j = (await res.json().catch(() => ({}))) as { success?: string | boolean; message?: string };
-  if (!res.ok || String(j.success) !== "true") throw new Error(`FormSubmit: ${j.message || res.status}`);
-}
-
-/** Deliver an enquiry to the business inbox. Returns false if delivery is disabled or awaits activation. */
+/** Deliver an enquiry to the business inbox. Returns false when no email provider is configured. */
 export async function deliverEnquiry(env: Env, d: Data): Promise<boolean> {
   const send = apiProvider(env);
-  if (send) {
-    await send(env, { to: ownerInbox(env), ...ownerEmail(d) });
-    return true;
-  }
-  if (env.FORMSUBMIT_DISABLED) return false;
-  try {
-    await sendViaFormSubmit(env, d);
-  } catch (err) {
-    if (err instanceof Error && /activat/i.test(err.message)) {
-      console.error("[enquiry] FormSubmit not activated yet.");
-      return false;
-    }
-    throw err;
-  }
+  if (!send) return false;
+  await send(env, { to: ownerInbox(env), ...ownerEmail(d) });
   return true;
 }
 
@@ -155,13 +150,30 @@ export type ReplyMailResult = {
 
 const replyAddress = (value: string) => value.length <= 254 && /^[^\s@<>,;:"\\\x00-\x1f\x7f]+@[^\s@<>,;:"\\\x00-\x1f\x7f]+\.[^\s@<>,;:"\\\x00-\x1f\x7f]+$/.test(value);
 
-/** A reply needs an explicitly configured sender and an email API; FormSubmit is receipt-only. */
+/** A reply needs an explicitly configured sender and an email API. */
 export function getReplyDelivery(env: Env, preview = false): { mode: "preview" | "email" | "unconfigured"; from?: string } {
   if (preview) return { mode: "preview" };
   if (!env.EMAIL_FROM?.trim() || /[\r\n\x00]/.test(env.EMAIL_FROM) || !apiProvider(env)) return { mode: "unconfigured" };
   const sender = parseFrom(env);
   if (!replyAddress(sender.email) || !replyAddress((env.ADMIN_REPLY_TO || ownerInbox(env)).trim())) return { mode: "unconfigured" };
   return { mode: "email", from: sender.email };
+}
+
+/**
+ * Thank-you email to the visitor, when they gave an email address. Needs the same sender setup as
+ * dashboard replies; their reply goes to the business inbox. Never throws: returns whether it was sent.
+ */
+export async function sendEnquiryConfirmation(env: Env, d: Data): Promise<boolean> {
+  const to = (d.email || "").trim();
+  const send = apiProvider(env);
+  if (!send || !replyAddress(to) || getReplyDelivery(env).mode !== "email") return false;
+  try {
+    await send(env, { to, replyTo: (env.ADMIN_REPLY_TO || ownerInbox(env)).trim(), ...confirmationEmail(d) });
+    return true;
+  } catch {
+    console.error("[enquiry] Confirmation email failed.");
+    return false;
+  }
 }
 
 /** Called only after the admin handler durably reserves a unique reply attempt. Never retries or falls back. */

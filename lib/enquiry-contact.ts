@@ -4,7 +4,7 @@
  *
  * Phone numbers are compared by digits, ignoring the India country code and trunk prefix, so
  * "+91 98765 43210", "098765 43210" and "9876543210" are the same person. Email is compared
- * case-insensitively (only business quotes ask for it).
+ * case-insensitively (required on business quotes, optional on the short form).
  */
 export function enquiryContactKeys(data: { phone?: string; email?: string }): string[] {
   const keys: string[] = [];

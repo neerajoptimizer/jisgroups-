@@ -87,7 +87,6 @@ async function startApi(mode, extraEnv = {}) {
       BREVO_API_KEY: "",
       RESEND_API_KEY: "",
       ENQUIRY_WEBHOOK_URL: "",
-      FORMSUBMIT_DISABLED: "1",
       ...extraEnv,
     },
     stdio: ["ignore", "pipe", "pipe"],
