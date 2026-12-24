@@ -164,18 +164,20 @@ try {
   assert.deepEqual(await expect(post({ ...failedLead, submissionId: failedId })), { ok: true });
   assert.deepEqual((await store.get(failedId)).data, failedLead);
   assert.equal((await store.get(failedId)).notification, "failed");
-  assert.equal(deliveries.length, 1);
+  // One business notification and one thank-you email were tried; neither failure fails the request.
+  assert.deepEqual(deliveries.map((d) => d.body.to[0].email).sort(), [failedLead.email, "owner@example.test"].sort());
+  assert.ok(logs.includes("[enquiry] Confirmation email failed."));
 
-  // Concurrent/retried requests with the same ID create one record and send one notification.
+  // Concurrent/retried requests with the same ID create one record and send one notification and one thank-you email.
   deliveryMode = "success";
   const duplicateId = randomUUID();
   const retried = person(business);
   const beforeDuplicate = deliveries.length;
   const replies = await Promise.all(Array.from({ length: 6 }, () => post({ ...retried, submissionId: duplicateId })));
   for (const reply of replies) assert.deepEqual(await expect(reply), { ok: true });
-  assert.equal(deliveries.length, beforeDuplicate + 1);
+  assert.deepEqual(deliveries.slice(beforeDuplicate).map((d) => d.body.to[0].email).sort(), [retried.email, "owner@example.test"].sort());
   await expect(post({ ...retried, submissionId: duplicateId }));
-  assert.equal(deliveries.length, beforeDuplicate + 1);
+  assert.equal(deliveries.length, beforeDuplicate + 2);
   await expect(post({ ...retried, company: "Changed company", submissionId: duplicateId }), 409);
   assert.equal((await store.get(duplicateId)).notification, "sent");
   assert.equal((await store.list()).total, 3);
@@ -234,7 +236,7 @@ try {
   }
   assert.deepEqual(await expect(repeatPost({ ...first, submissionId: firstId })), { ok: true }, "A retried submission still succeeds");
   assert.equal((await repeatStore.list()).total, 1);
-  assert.equal(deliveries.length, beforeRepeats + 1, "Repeats must not notify the business");
+  assert.equal(deliveries.length, beforeRepeats + 2, "Repeats must not notify the business or email the visitor again");
   const newcomer = { ...short, name: "Simultaneous Buyer", phone: "+91 97000 00001" };
   const together = await Promise.all(Array.from({ length: 5 }, () => repeatPost(newcomer)));
   assert.deepEqual(together.map((response) => response.status).sort(), [200, 409, 409, 409, 409]);

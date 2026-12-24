@@ -163,13 +163,21 @@ export function EnquiryForm({
           autoComplete="tel"
         />
       </div>
-      {businessQuote && (
-        <div>
-          <L htmlFor={id("email")}>Work email *</L>
-          <input id={id("email")} name="email" type="email" required maxLength={200} placeholder="you@company.com" className="field" autoComplete="email" />
-        </div>
-      )}
-      <div className={businessQuote ? undefined : "sm:col-span-2"}>
+      {/* Required for business quotes; optional elsewhere, where it only receives the thank-you email. */}
+      <div>
+        <L htmlFor={id("email")}>{businessQuote ? "Work email *" : "Email"}</L>
+        <input
+          id={id("email")}
+          name="email"
+          type="email"
+          required={businessQuote}
+          maxLength={200}
+          placeholder={businessQuote ? "you@company.com" : "For your confirmation email"}
+          className="field"
+          autoComplete="email"
+        />
+      </div>
+      <div>
         <L htmlFor={id("city")}>{businessQuote ? "City *" : "City / Location *"}</L>
         <input
           id={id("city")}

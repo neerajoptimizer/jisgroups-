@@ -120,6 +120,11 @@ starting the service as the unprivileged `jisgroup` account. Set
 
 Without a Brevo or Resend key no enquiry email is sent; enquiries are still saved in the admin inbox.
 
+When the visitor gives an email address (required on business quotes, optional on the short form), they
+also get a thank-you email confirming their request. It needs the provider key and a verified `EMAIL_FROM`,
+like dashboard replies; their reply goes to `ADMIN_REPLY_TO` (default `ENQUIRY_TO_EMAIL`). It repeats only
+the short fields they entered, never their message, and a failed thank-you email never fails the enquiry.
+
 `SMTP_*` variables are not used by these handlers. The canonical origin, `NEXT_PUBLIC_SITE_URL`, is
 read when the website is built (the workflow sets `https://jisgroup.in`). The shared handler accepts
 origins `https://jisgroup.in` and `https://www.jisgroup.in`.

@@ -74,6 +74,30 @@ ${table(rowsOf(d))}
   return { subject, html, text: `${heading}\n\n${rowsOf(d).map(([k, v]) => `${k}: ${v}`).join("\n")}` };
 }
 
+// What the visitor's thank-you email repeats back: short fields only, never the free-text message.
+const CONFIRM_FIELDS = ["service", "company", "phone", "city", "staffRequired"] as const;
+
+function confirmationEmail(d: Data) {
+  const subject = `Thank you for contacting ${site.name}`;
+  const rows = CONFIRM_FIELDS.filter((k) => d[k]).map((k) => [LABELS[k], d[k]!] as [string, string]);
+  const greeting = `Dear ${d.name || "Sir/Madam"},`;
+  const intro = "Thank you for your enquiry. We have received your request and our team will get back to you shortly.";
+  const urgent = `For anything urgent, call or WhatsApp us on ${site.phone}.`;
+  const html = layout(
+    "We have received your enquiry",
+    `<p style="margin:0 0 12px;font-size:15px">${esc(greeting)}</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6">${esc(intro)}</p>
+${rows.length ? `<p style="margin:0 0 8px;font-size:14px;font-weight:bold">Your request</p>${table(rows)}` : ""}
+<p style="margin:20px 0 0;font-size:15px;line-height:1.6">${esc(urgent)}</p>
+<p style="margin:20px 0 0">
+<a href="${site.phoneHref}" style="display:inline-block;background:#d91414;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold">Call ${esc(site.phone)}</a>
+</p>
+<p style="margin:24px 0 0;font-size:15px">Regards,<br>${esc(site.name)} team</p>`,
+  );
+  const text = [greeting, "", intro, "", ...rows.map(([k, v]) => `${k}: ${v}`), ...(rows.length ? [""] : []), urgent, "", `Regards,\n${site.name} team`].join("\n");
+  return { subject, html, text };
+}
+
 type Mail = { to: string; subject: string; html: string; text: string; replyTo?: string };
 
 function parseFrom(env: Env) {
@@ -133,6 +157,23 @@ export function getReplyDelivery(env: Env, preview = false): { mode: "preview" |
   const sender = parseFrom(env);
   if (!replyAddress(sender.email) || !replyAddress((env.ADMIN_REPLY_TO || ownerInbox(env)).trim())) return { mode: "unconfigured" };
   return { mode: "email", from: sender.email };
+}
+
+/**
+ * Thank-you email to the visitor, when they gave an email address. Needs the same sender setup as
+ * dashboard replies; their reply goes to the business inbox. Never throws: returns whether it was sent.
+ */
+export async function sendEnquiryConfirmation(env: Env, d: Data): Promise<boolean> {
+  const to = (d.email || "").trim();
+  const send = apiProvider(env);
+  if (!send || !replyAddress(to) || getReplyDelivery(env).mode !== "email") return false;
+  try {
+    await send(env, { to, replyTo: (env.ADMIN_REPLY_TO || ownerInbox(env)).trim(), ...confirmationEmail(d) });
+    return true;
+  } catch {
+    console.error("[enquiry] Confirmation email failed.");
+    return false;
+  }
 }
 
 /** Called only after the admin handler durably reserves a unique reply attempt. Never retries or falls back. */

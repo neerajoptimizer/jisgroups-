@@ -1,5 +1,5 @@
 import { isAllowedOrigin, json, type Ctx, type Env } from "../../server/env";
-import { deliverEnquiry, type Data } from "../../server/mail";
+import { deliverEnquiry, sendEnquiryConfirmation, type Data } from "../../server/mail";
 import { ENQUIRY_ID_RE, EnquiryStoreError, type EnquiryData, type EnquiryStore } from "../../lib/enquiries";
 import { DEFAULT_REPEAT_DAYS, enquiryContactKeys, repeatEnquiryMessage } from "../../lib/enquiry-contact";
 import { site } from "../../lib/site";
@@ -129,11 +129,16 @@ export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = 
       }),
     );
 
+  // The visitor's thank-you email goes only once the enquiry is accepted: saved in the inbox, or
+  // (without one) delivered to the business. It never decides the response.
+  const confirmation = storedId ? sendEnquiryConfirmation(env, data) : null;
+
   const results = await Promise.allSettled(deliveries);
   const delivered = results.some((r) => r.status === "fulfilled" && r.value !== false);
   if (enquiryStore && storedId) {
     try { await enquiryStore.setNotification(storedId, delivered ? "sent" : "failed"); }
     catch { console.error("[enquiry] Notification status could not be saved."); }
+    await confirmation;
     return json({ ok: true });
   }
   if (!delivered) {
@@ -143,5 +148,6 @@ export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = 
 
   // Remembered only once delivered, so a failed attempt never blocks the person from trying again.
   if (contacts.length) rememberSenders(submissionId ? [...contacts, `id:${submissionId}`] : contacts);
+  await sendEnquiryConfirmation(env, data);
   return json({ ok: true });
 };

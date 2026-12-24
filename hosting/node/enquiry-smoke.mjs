@@ -4,11 +4,16 @@ import { onRequestPost } from "../../build/node/functions/api/enquiry.js";
 
 const requests = [];
 const originalFetch = globalThis.fetch;
+let failThanks = false;
 globalThis.fetch = async (url, init) => {
   assert.ok(["https://api.brevo.com/v3/smtp/email", "https://crm.example.test/leads"].includes(String(url)), "Unexpected outgoing request");
-  requests.push({ url: String(url), body: JSON.parse(init.body) });
+  const body = JSON.parse(init.body);
+  requests.push({ url: String(url), body });
+  if (failThanks && body.to?.[0]?.email !== "business@example.test") return new Response("Mock provider unavailable", { status: 503 });
   return Response.json({ messageId: "mock-message" });
 };
+// Business notification and visitor thank-you emails, told apart by their recipient.
+const mailTo = (address) => requests.filter((r) => r.url.includes("brevo.com") && r.body.to[0].email === address).map((r) => r.body);
 
 const env = {
   BREVO_API_KEY: "test-key",
@@ -55,8 +60,8 @@ try {
   const response = await post(lead);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true });
-  assert.equal(requests.length, 2);
-  const email = requests.find((r) => r.url.includes("brevo.com")).body;
+  assert.equal(requests.length, 3);
+  const [email] = mailTo("business@example.test");
   const webhook = requests.find((r) => r.url.includes("crm.example.test")).body;
   assert.deepEqual(email.to, [{ email: "business@example.test" }]);
   for (const field of ["company", "name", "phone", "email", "city", "staffRequired", "service", "source", "page"]) {
@@ -66,9 +71,33 @@ try {
   assert.ok(email.htmlContent.includes("Example &#38; Partners"), "Company text should be HTML escaped");
   assert.equal(webhook.formType, "business-quote");
 
+  // The visitor gets one thank-you email; replying to it reaches the business.
+  const thanks = mailTo(lead.email);
+  assert.equal(thanks.length, 1, "The visitor gets a thank-you email");
+  assert.match(thanks[0].subject, /^Thank you/);
+  assert.deepEqual(thanks[0].replyTo, { email: "business@example.test" });
+  assert.deepEqual(thanks[0].sender, { name: "JIS Test", email: "sender@example.test" });
+  for (const field of ["name", "company", "service", "city", "staffRequired"]) assert.ok(thanks[0].textContent.includes(lead[field]), `Thank-you email should repeat ${field}`);
+  assert.ok(thanks[0].htmlContent.includes("Example &#38; Partners"), "Thank-you text should be HTML escaped");
+
   requests.length = 0;
   assert.equal((await post({ name: "Original Short Form", phone: "9876501234", city: "Delhi" })).status, 200);
   assert.equal(requests.length, 2, "Original short forms still deliver");
+  assert.equal(mailTo("business@example.test").length, 1, "No email given: no thank-you email");
+
+  // A short form with an email gets the thank-you email too, without repeating the free-text message.
+  requests.length = 0;
+  const shortLead = { name: "Short Form Visitor", phone: "9876505678", city: "Delhi", email: "short@example.test", message: "Private requirement details" };
+  assert.equal((await post(shortLead)).status, 200);
+  const [shortThanks] = mailTo("short@example.test");
+  assert.ok(shortThanks && shortThanks.textContent.includes("Short Form Visitor"));
+  assert.ok(!shortThanks.textContent.includes(shortLead.message) && !shortThanks.htmlContent.includes(shortLead.message), "The message is not repeated to the visitor");
+
+  // Without a verified sender (EMAIL_FROM) the business is still notified, but no thank-you email is sent.
+  requests.length = 0;
+  assert.equal((await post({ name: "No Sender", phone: "9876505679", city: "Delhi", email: "nosender@example.test" }, { env: { ...env, EMAIL_FROM: "" } })).status, 200);
+  assert.equal(mailTo("business@example.test").length, 1);
+  assert.equal(mailTo("nosender@example.test").length, 0, "No thank-you email without EMAIL_FROM");
   assert.equal((await post({ name: "Short Form", phone: "9876501234", city: "Delhi", email: "invalid" })).status, 400);
   assert.equal((await post({ name: "Short Form", phone: "9876501234", city: "Delhi", staffRequired: "invalid" })).status, 400);
 
@@ -102,10 +131,14 @@ try {
     const undelivered = { ...lead, phone: "+91 91234 56789", email: "undelivered@example.test" };
     assert.equal((await post(undelivered, { env: { ENQUIRY_TO_EMAIL: "business@example.test" } })).status, 502, "No delivery must not be reported as success");
     assert.equal((await post(undelivered)).status, 200, "A failed attempt must not block trying again");
+    failThanks = true;
+    assert.equal((await post({ name: "Thanks Fails", phone: "9876505680", city: "Delhi", email: "fails@example.test" })).status, 200, "A failed thank-you email does not fail the enquiry");
+    assert.equal(mailTo("fails@example.test").length, 1);
+    failThanks = false;
   } finally {
     console.error = originalError;
   }
-  console.log("Enquiry checks passed: six required fields, validation, one request per person, email/webhook content, spam controls, short-form compatibility and failed delivery. All requests mocked; no messages sent.");
+  console.log("Enquiry checks passed: six required fields, validation, one request per person, email/webhook content, visitor thank-you email, spam controls, short-form compatibility and failed delivery. All requests mocked; no messages sent.");
 } finally {
   globalThis.fetch = originalFetch;
 }
