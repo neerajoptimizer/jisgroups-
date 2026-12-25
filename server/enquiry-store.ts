@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { ENQUIRY_ID_RE, ENQUIRY_STATUSES, EnquiryStoreError, enquiryReplyRecipient, type Enquiry, type EnquiryData, type EnquiryNotification, type EnquiryStore, type EnquiryQuery, type EnquiryReply, type EnquirySummary, type EnquiryBulkResult } from "../lib/enquiries";
+import { ENQUIRY_ID_RE, ENQUIRY_STATUSES, FINISHED_STATUSES, EnquiryStoreError, enquiryReplyRecipient, statusAfterReply, type Enquiry, type EnquiryData, type EnquiryList, type EnquiryNotification, type EnquiryStore, type EnquiryQuery, type EnquiryReply, type EnquirySummary, type EnquiryBulkResult } from "../lib/enquiries";
 import { enquiryContactKeys } from "../lib/enquiry-contact";
 
 const queues = new Map<string, Promise<unknown>>();
@@ -185,14 +185,14 @@ export function createEnquiryStore(directory: string): EnquiryStore {
     return result;
   }
 
-  /** The latest open (new or contacted) request from the same phone number or email received within the window. */
+  /** The latest open (not finished) request from the same phone number or email received within the window. */
   async function openRequestFrom(data: EnquiryData, windowMs: number) {
     const keys = new Set(enquiryContactKeys(data));
     if (!keys.size) return null;
     const since = Date.now() - windowMs;
     let latest: EnquirySummary | null = null;
     for (const enquiry of await records(true)) {
-      if (enquiry.status === "closed" || Date.parse(enquiry.receivedAt) < since || (latest && enquiry.receivedAt <= latest.receivedAt)) continue;
+      if (FINISHED_STATUSES.includes(enquiry.status) || Date.parse(enquiry.receivedAt) < since || (latest && enquiry.receivedAt <= latest.receivedAt)) continue;
       if (enquiryContactKeys(enquiry.data).some((key) => keys.has(key))) latest = enquiry;
     }
     return latest;
@@ -214,7 +214,7 @@ export function createEnquiryStore(directory: string): EnquiryStore {
     const start = day(from), end = day(to, true);
     if (start !== undefined && end !== undefined && start >= end) throw new EnquiryStoreError(400, "The start date must not follow the end date.");
     const entries = await records();
-    const counts = { new: 0, contacted: 0, closed: 0, total: entries.length };
+    const counts = { ...Object.fromEntries(ENQUIRY_STATUSES.map((key) => [key, 0])), total: entries.length } as EnquiryList["counts"];
     for (const enquiry of entries) counts[enquiry.status]++;
     const services = [...new Set(entries.map((enquiry) => enquiry.data.service).filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b));
     const search = q.trim().toLocaleLowerCase();
@@ -338,7 +338,7 @@ export function createEnquiryStore(directory: string): EnquiryStore {
       const reply: EnquiryReply = { id, createdAt: existing?.createdAt ?? now, updatedAt: now, author: input.author, channel: input.channel, to, subject, message,
         status: input.action === "draft" ? "draft" : input.action === "record" ? "recorded" : "sending" };
       const replies = existing ? enquiry.replies.map((item) => item.id === id ? reply : item) : [...enquiry.replies, reply];
-      const updated: Enquiry = { ...enquiry, replies, updatedAt: advance(enquiry.updatedAt), status: input.action === "record" && enquiry.status === "new" ? "contacted" : enquiry.status };
+      const updated: Enquiry = { ...enquiry, replies, updatedAt: advance(enquiry.updatedAt), status: input.action === "record" ? statusAfterReply(enquiry.status) : enquiry.status };
       await write(updated);
       return { enquiry: updated, reply, send: input.action === "send" };
     }),
@@ -354,7 +354,7 @@ export function createEnquiryStore(directory: string): EnquiryStore {
       const reply: EnquiryReply = { ...existing, status: result.status, updatedAt: advance(existing.updatedAt),
         ...(result.error ? { error: result.error } : {}), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}) };
       const updated: Enquiry = { ...enquiry, replies: enquiry.replies.map((item) => item.id === key ? reply : item), updatedAt: advance(enquiry.updatedAt),
-        status: result.status === "sent" && enquiry.status === "new" ? "contacted" : enquiry.status };
+        status: result.status === "sent" ? statusAfterReply(enquiry.status) : enquiry.status };
       await write(updated);
       return updated;
     }),

@@ -139,7 +139,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
       {isAdmin && enquiriesEnabled && !enquiryError && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="New enquiries" value={enquiryCounts?.new} onClick={() => navigate({ page: "enquiries" })} />
         <Stat label="Contacted" value={enquiryCounts?.contacted} onClick={() => navigate({ page: "enquiries" })} />
-        <Stat label="Closed" value={enquiryCounts?.closed} onClick={() => navigate({ page: "enquiries" })} />
+        <Stat label="Qualified" value={enquiryCounts?.qualified} onClick={() => navigate({ page: "enquiries" })} />
         <Stat label="All enquiries" value={enquiryCounts?.total} onClick={() => navigate({ page: "enquiries" })} />
       </div>}
       <Card><CardHeader><CardTitle>Website editing is unavailable</CardTitle><CardDescription>Posts, gallery and website settings need the content database, which the server could not open. {isAdmin && enquiriesEnabled ? "Your enquiries inbox is connected separately and remains available." : "Ask an administrator to check the server configuration."}</CardDescription></CardHeader></Card>

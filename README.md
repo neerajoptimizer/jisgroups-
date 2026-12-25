@@ -101,7 +101,7 @@ lead: the form sets a short-lived `jis_lead` cookie and `proxy.ts` removes it wh
 `/thank-you` directly, reloading it or returning to it later sends the visitor to the home page.
 
 The Node API first saves each valid submission to a
-private persistent inbox. Admins can search it, mark enquiries new/contacted/closed and add internal notes;
+private persistent inbox. Admins can search it, set each enquiry's status and add remarks from the list;
 editors cannot access it. Filter or select enquiries to export CSV, change statuses in bulk, save reply
 drafts and review reply history. The inbox is stored separately from the website content.
 
@@ -112,8 +112,8 @@ With `BREVO_API_KEY` or `RESEND_API_KEY` and a verified `EMAIL_FROM` set, the se
 to `ENQUIRY_TO_EMAIL` (defaults to the site's Gmail address). A notification failure does not lose a saved
 enquiry or ask the visitor to submit it again. Retrying the same submission ID does not create another entry.
 Each person can have one open request: a repeat from the same phone number or email, while their earlier
-enquiry is new or contacted (up to `ENQUIRY_REPEAT_DAYS`, default 30 days), shows the visitor a notice instead
-of creating a second lead, email or conversion. Close the earlier enquiry to accept a new one; see
+enquiry is still open (up to `ENQUIRY_REPEAT_DAYS`, default 30 days), shows the visitor a notice instead
+of creating a second lead, email or conversion. Mark the earlier enquiry not qualified, won, lost or closed to accept a new one; see
 [one open request per person](hosting/node/README.md#private-enquiry-inbox).
 
 Dashboard email replies require a Brevo or Resend API key and a verified `EMAIL_FROM`. Local development

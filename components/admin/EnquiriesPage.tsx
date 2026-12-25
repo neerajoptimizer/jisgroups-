@@ -69,7 +69,7 @@ function EnquiryDetail({ id }: { id: string }) {
 
   const reload = () => {
     if (replyBusy || saving) return;
-    if ((dirty || replyDirty) && !confirm("Reload this enquiry? Your unsaved status, notes and reply text will be replaced by the latest saved version.")) return;
+    if ((dirty || replyDirty) && !confirm("Reload this enquiry? Your unsaved status, remarks and reply text will be replaced by the latest saved version.")) return;
     setRefresh((n) => n + 1);
   };
   async function save(e: FormEvent) {
@@ -79,7 +79,7 @@ function EnquiryDetail({ id }: { id: string }) {
     try {
       const result = await api<{ enquiry: Enquiry }>("/enquiry", { id, status, notes, updatedAt: enquiry.updatedAt });
       setEnquiry(result.enquiry); setStatus(result.enquiry.status); setNotes(result.enquiry.notes);
-      setNotice("Status and notes saved.");
+      setNotice("Status and remarks saved.");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) sessionExpired();
       setConflict(e instanceof ApiError && e.status === 409);
@@ -140,7 +140,7 @@ function EnquiryDetail({ id }: { id: string }) {
             <form onSubmit={save}>
               <fieldset disabled={saving || loading || replyBusy} className="grid min-w-0 gap-4" aria-busy={saving}>
                 <div className="grid gap-2"><Label htmlFor="enquiry-status">Status</Label><select id="enquiry-status" value={status} onChange={(e) => setStatus(e.target.value as EnquiryStatus)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs">{Object.entries(enquiryStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
-                <div className="grid gap-2"><Label htmlFor="enquiry-notes">Internal notes</Label><Textarea id="enquiry-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} rows={7} placeholder="Record calls, requirements and next steps…" /><p className="text-xs text-muted-foreground">Visible only in the admin inbox. {notes.length}/5000 characters.</p></div>
+                <div className="grid gap-2"><Label htmlFor="enquiry-notes">Remarks</Label><Textarea id="enquiry-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} rows={7} placeholder="Record calls, requirements and next steps…" /><p className="text-xs text-muted-foreground">Visible only in the admin inbox. {notes.length}/5000 characters.</p></div>
                 <Button type="submit" disabled={!dirty || saving || loading || replyBusy}>{saving ? <Loader2 className="animate-spin" /> : <Save />} Save changes</Button>
               </fieldset>
             </form>

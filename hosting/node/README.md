@@ -160,11 +160,11 @@ the stored enquiry; reusing an ID for different data is rejected. Invalid submis
 rate-limited requests are not stored.
 
 Each person can have one open request. A submission from the same phone number (compared by digits,
-ignoring `+91` and a leading `0`) or the same email as an enquiry that is still `new` or `contacted`, and
+ignoring `+91` and a leading `0`) or the same email as an enquiry that is still open, and
 was received within `ENQUIRY_REPEAT_DAYS` days (default 30), is refused with HTTP 409 and
 `{ "duplicate": true }`: nothing is stored or sent, and the form tells the visitor that their request is
 already with the team, with the phone number for anything urgent. It does not open the thank-you page or
-record a lead conversion. Closing the earlier enquiry lets that person send a new one;
+record a lead conversion. Marking the earlier enquiry `not-qualified`, `won`, `lost` or `closed` lets that person send a new one;
 `ENQUIRY_REPEAT_DAYS=0` turns the rule off. The check runs inside the store's write queue, so
 simultaneous submissions still create one enquiry, and an unreadable old record never blocks a new lead.
 The browser also remembers requests it sent in the last day (as hashes) and answers a repeat at once. The
@@ -172,8 +172,8 @@ PHP and Cloudflare adapters have no inbox, so they refuse a repeat for 24 hours 
 instance, best effort).
 
 Only authenticated `admin` accounts can list, search or update enquiries in `/admin`. The inbox records
-the submitted fields, received time, notification outcome, status (`new`, `contacted`, `closed`) and
-internal notes. Stale edits are rejected so two admins cannot silently overwrite each other. Inbox access
+the submitted fields, received time, notification outcome, status (`new`, `not-contacted`, `contacted`,
+`qualified`, `not-qualified`, `negotiation`, `won`, `lost`, `closed`) and remarks (stored as `notes`). Stale edits are rejected so two admins cannot silently overwrite each other. Inbox access
 needs `ADMIN_USERS` and `ADMIN_SESSION_SECRET`. Enquiries and notes are kept apart from the website content
 and never enter Git or a release.
 
@@ -209,7 +209,7 @@ Each enquiry keeps its own reply drafts and history. The server obtains the reci
 saved enquiry and the author from the signed-in administrator. Save a draft before leaving it; drafts
 survive API restarts. Email and WhatsApp compose actions open the admin's external app, and do not
 claim delivery. **Log as sent externally** is a separate confirmation that the admin already sent it.
-Sending or logging a reply marks a `new` enquiry `contacted`; closed enquiries remain closed.
+Sending or logging a reply marks a `new` or `not-contacted` enquiry `contacted`; other statuses are kept.
 
 To send email directly from the production dashboard, configure `BREVO_API_KEY` or `RESEND_API_KEY`
 and a verified `EMAIL_FROM` in `/etc/jis-group.env`, then restart the API. These are the same provider

@@ -1,5 +1,10 @@
-export const ENQUIRY_STATUSES = ["new", "contacted", "closed"] as const;
+// Saved records are validated against this list, so never remove a status that is already in use.
+export const ENQUIRY_STATUSES = ["new", "not-contacted", "contacted", "qualified", "not-qualified", "negotiation", "won", "lost", "closed"] as const;
 export type EnquiryStatus = (typeof ENQUIRY_STATUSES)[number];
+/** Finished enquiries: the same person may send a new one. */
+export const FINISHED_STATUSES: readonly EnquiryStatus[] = ["not-qualified", "won", "lost", "closed"];
+/** Replying to an enquiry nobody has contacted yet marks it contacted; later stages are kept. */
+export const statusAfterReply = (status: EnquiryStatus): EnquiryStatus => status === "new" || status === "not-contacted" ? "contacted" : status;
 export type EnquiryNotification = "pending" | "sent" | "failed" | "disabled";
 export type EnquiryReplyStatus = "draft" | "sending" | "sent" | "failed" | "unknown" | "recorded";
 export type EnquiryReply = {
