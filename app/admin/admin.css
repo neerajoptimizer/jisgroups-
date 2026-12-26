@@ -103,3 +103,26 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* A grid without its own columns gets one that can shrink: otherwise a long field or word makes it wider than a phone. */
+@layer components {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Phones: tighter cards. */
+@layer utilities {
+  @media (width < 40rem) {
+    [data-slot="card"] { --card-spacing: 1rem; }
+  }
+}
+
+/* Touch screens: comfortable targets, and 16px fields so iPhones do not zoom in when one is tapped. */
+@layer utilities {
+  @media (pointer: coarse) {
+    :is([data-slot="button"], [data-slot="sidebar-menu-button"], select) { min-height: 2.25rem; min-width: 2.25rem; }
+    :is(input:not([type="checkbox"]), select:not(.text-xs), textarea) { font-size: 1rem; }
+    /* The box keeps its size; the area around it also takes the tap. */
+    [data-slot="checkbox"] { position: relative; }
+    [data-slot="checkbox"]::after { content: ""; position: absolute; inset: -0.75rem; }
+  }
+}

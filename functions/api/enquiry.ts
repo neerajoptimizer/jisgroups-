@@ -55,7 +55,7 @@ function rememberSenders(keys: string[]) {
 
 const alreadyReceived = () => json({ error: repeatEnquiryMessage(site.phone), duplicate: true }, 409);
 
-export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = false }: Ctx & { enquiryStore?: EnquiryStore; storageOnly?: boolean }) => {
+export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = false, onNewLead }: Ctx & { enquiryStore?: EnquiryStore; onNewLead?: (id: string, data: Data) => void; storageOnly?: boolean }) => {
   // Only accept submissions made from this website, and reject oversized payloads.
   const origin = request.headers.get("origin");
   if (origin && !isAllowedOrigin(origin)) return json({ error: "Forbidden." }, 403);
@@ -108,6 +108,7 @@ export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = 
       if (saved.duplicate) return alreadyReceived();
       storedId = saved.enquiry.id;
       if (!saved.created) return json({ ok: true });
+      onNewLead?.(storedId, data);
     } catch (error) {
       if (error instanceof EnquiryStoreError && (error.status === 400 || error.status === 409)) return json({ error: error.message }, error.status);
       console.error("[enquiry] Private storage failed.");

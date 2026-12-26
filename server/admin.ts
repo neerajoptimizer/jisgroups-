@@ -5,6 +5,7 @@ import { StoreError, type AdminStore, type Upload } from "./admin-store";
 import { isAllowedOrigin, json as responseJson, type Env } from "./env";
 import { ENQUIRY_STATUSES, EnquiryStoreError, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReplyInput } from "../lib/enquiries";
 import { enquiriesCsv } from "./enquiry-csv";
+import { PushInputError, type PushService } from "./push";
 import { getReplyDelivery, sendEnquiryReply } from "./mail";
 
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -35,6 +36,7 @@ const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/enquiries/export.csv": { methods: ["GET"], role: "admin" },
   "/enquiries/bulk": { methods: ["POST"], role: "admin" },
   "/enquiry/reply": { methods: ["POST"], role: "admin" },
+  "/push": { methods: ["GET", "POST"], role: "admin" },
 };
 
 const UPLOAD_PATH_RE = new RegExp(`^/images/(?:${UPLOAD_DIRS.join("|")})/[a-z0-9][a-z0-9-]{0,99}\\.(webp|jpg|jpeg|png)$`);
@@ -134,7 +136,7 @@ function storeFailure(e: unknown) {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function onAdminRequest({ request, env, ip, store: injectedStore, enquiryStore, replyPreview = false }: { request: Request; env: Env; ip: string; store?: AdminStore; enquiryStore?: EnquiryStore; replyPreview?: boolean }): Promise<Response> {
+export async function onAdminRequest({ request, env, ip, store: injectedStore, enquiryStore, push, replyPreview = false }: { request: Request; env: Env; ip: string; store?: AdminStore; enquiryStore?: EnquiryStore; push?: PushService; replyPreview?: boolean }): Promise<Response> {
   const url = new URL(request.url);
   const route = url.pathname.replace(/^\/api\/admin/, "").replace(/\/$/, "");
   const method = request.method;
@@ -186,6 +188,21 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
   if (spec.role === "admin" && user.role !== "admin") return json({ error: "Only administrators can do this." }, 403);
   const store = injectedStore ?? null;
   if (route === "/me") return json({ user, publishing: !!store, storage: store?.mode ?? null, enquiries: !!enquiryStore }, 200, { "Cache-Control": "no-store" });
+
+  // New-lead notifications for this admin's phone or browser.
+  if (route === "/push") {
+    if (!push) return json({ error: "Lead alerts are not available on this server." }, 503);
+    try {
+      if (method === "GET") return json({ publicKey: await push.publicKey() });
+      if (typeof body.remove === "string") await push.unsubscribe(body.remove);
+      else await push.subscribe(user.name, body.subscription);
+      return json({ ok: true });
+    } catch (error) {
+      if (error instanceof PushInputError) return json({ error: error.message }, 400);
+      console.error("[admin] Lead alert settings could not be read or saved.");
+      return json({ error: "Could not change lead alerts. Please try again." }, 503);
+    }
+  }
 
   // Leads are private server data, available independently of website content storage.
   if (route === "/enquiries" || route === "/enquiry" || route === "/enquiries/export.csv" || route === "/enquiries/bulk" || route === "/enquiry/reply") {

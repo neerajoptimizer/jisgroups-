@@ -14,3 +14,7 @@ next-env.d.ts
 
 /backup
 hosting/php/api/config.php
+
+# Android app: never commit the signing key
+/android/.gradle/
+*.jks

@@ -1,0 +1,4 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": { "namespace": "android_app", "package_name": "com.jisgroup.admin", "sha256_cert_fingerprints": ["59:C5:52:58:1B:8D:0A:46:15:6A:00:C3:22:4C:08:B5:6B:C2:4B:7B:B0:84:20:AB:D3:1F:78:89:49:CE:7B:97"] }
+}]

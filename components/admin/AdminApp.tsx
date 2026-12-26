@@ -20,6 +20,7 @@ import { Login, type AdminSession } from "./Login";
 import { PageSeoEditor } from "./PageSeoEditor";
 import { PostList } from "./PostList";
 import { SettingsEditor } from "./SettingsEditor";
+import { stopLeadAlerts } from "./LeadAlerts";
 import { EnquiriesPage } from "./EnquiriesPage";
 
 // The Markdown editor is the heaviest part of the dashboard: load it only when a post is opened.
@@ -157,6 +158,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
 
   async function signOut() {
     if (dirty.current && !confirm(LEAVE)) return;
+    await stopLeadAlerts().catch(() => {});
     await api("/logout", {}).catch(() => {});
     dirty.current = false;
     onSignedOut();
@@ -258,7 +260,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
                 Website editing needs the content database, which is not available right now.{enquiriesEnabled && isAdmin ? " Your enquiries inbox is available." : ""}
               </div>
             )}
-            <div className="w-full flex-1 px-4 py-6 md:px-6 lg:px-8">
+            <div className="w-full flex-1 px-3 py-4 sm:px-4 sm:py-6 md:px-6 lg:px-8">
               {!pageAvailable && (
                 <div className="max-w-xl rounded-xl border bg-card p-6" role="status">
                   <h1 className="font-heading text-xl font-semibold">Content database unavailable</h1>
@@ -315,8 +317,8 @@ function Crumbs({ route }: { route: Route }) {
         {parts.map((p, i) => {
           const last = i === parts.length - 1;
           return (
-            <span key={i} className={`contents ${i < parts.length - 2 ? "max-md:hidden" : ""}`}>
-              {i > 0 && <BreadcrumbSeparator />}
+            <span key={i} className={`contents ${!last ? "max-md:hidden" : ""}`}>
+              {i > 0 && <BreadcrumbSeparator className="max-md:hidden" />}
               <BreadcrumbItem className="min-w-0">
                 {last || !p.to ? (
                   <BreadcrumbPage className="truncate">{p.label}</BreadcrumbPage>

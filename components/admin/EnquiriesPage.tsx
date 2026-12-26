@@ -13,6 +13,7 @@ import { useAdmin, useUnsavedChanges } from "./context";
 import { PageHeader } from "./fields";
 import { Spinner } from "./AdminApp";
 import { EnquiriesList } from "./EnquiriesList";
+import { ContactButtons } from "./ContactButtons";
 import { EnquiryReplyPanel, type EnquiryDetailResult, type ReplyDelivery } from "./EnquiryReplyPanel";
 import { EnquiryStatusBadge, enquiryStatusLabels, enquiryDateTime } from "./enquiry-display";
 
@@ -113,7 +114,7 @@ function EnquiryDetail({ id }: { id: string }) {
       <PageHeader title={enquiry ? enquiry.data.company || enquiry.data.name : "Enquiry details"}
         description={enquiry ? `Received ${enquiryDateTime(enquiry.receivedAt)} IST` : undefined}
         status={enquiry && <EnquiryStatusBadge value={enquiry.status} />}
-        actions={<><Button variant="ghost" size="sm" onClick={() => navigate({ page: "enquiries" })}><ArrowLeft /> Enquiries</Button><Button variant="outline" size="sm" disabled={loading || saving || replyBusy} onClick={reload}><RefreshCw /> Reload latest</Button></>} />
+        actions={<>{enquiry && <ContactButtons data={enquiry.data} />}<Button variant="ghost" size="sm" onClick={() => navigate({ page: "enquiries" })}><ArrowLeft /> <span className="max-sm:sr-only">Enquiries</span></Button><Button variant="outline" size="sm" disabled={loading || saving || replyBusy} onClick={reload}><RefreshCw /> <span className="max-sm:sr-only">Reload latest</span></Button></>} />
       <div className="grid gap-4">
         {error && <Alert variant="destructive"><CircleAlert /><AlertTitle>{error}</AlertTitle><AlertDescription>{conflict && <p>Your edits are still here. Reload the latest version before saving again.</p>}<Button variant="outline" size="sm" className="mt-2" disabled={loading || saving} onClick={reload}>{conflict ? "Reload latest" : "Try again"}</Button></AlertDescription></Alert>}
         {notice && !dirty && <Alert className="border-green-200 bg-green-50 text-green-900"><CircleCheck /><AlertTitle>{notice}</AlertTitle></Alert>}
@@ -121,7 +122,7 @@ function EnquiryDetail({ id }: { id: string }) {
         {enquiry && <div className="grid items-start gap-4 lg:grid-cols-5">
           <div className="grid min-w-0 gap-4 lg:col-span-3">
             <Card><CardHeader><CardTitle>Contact & requirement</CardTitle></CardHeader><CardContent>
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <dl className="grid grid-cols-2 gap-3 sm:gap-4">
                 <Detail label="Name">{enquiry.data.name}</Detail><Detail label="Company">{enquiry.data.company || "—"}</Detail>
                 <Detail label="Phone">{phoneHref ? <a href={phoneHref} className="inline-flex items-center gap-2 text-primary hover:underline"><Phone className="size-4 shrink-0" />{enquiry.data.phone}</a> : enquiry.data.phone}</Detail>
                 <Detail label="Work email">{emailHref ? <a href={emailHref} className="inline-flex items-start gap-2 break-all text-primary hover:underline"><Mail className="mt-0.5 size-4 shrink-0" />{email}</a> : email || "—"}</Detail>
@@ -130,13 +131,13 @@ function EnquiryDetail({ id }: { id: string }) {
               </dl>
               {enquiry.data.message && <div className="mt-6 border-t pt-4"><h3 className="text-sm font-medium">Message</h3><p className="mt-2 text-sm whitespace-pre-wrap break-words text-muted-foreground">{enquiry.data.message}</p></div>}
             </CardContent></Card>
-            <Card><CardHeader><CardTitle>Submission details</CardTitle></CardHeader><CardContent><dl className="grid gap-4 sm:grid-cols-2">
+            <Card><CardHeader><CardTitle>Submission details</CardTitle></CardHeader><CardContent><dl className="grid grid-cols-2 gap-3 sm:gap-4">
               <Detail label="Source">{enquiry.data.source || "Website"}</Detail>
               <Detail label="Page">{pageHref ? <a href={pageHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1 text-primary hover:underline">{page}<ExternalLink className="mt-0.5 size-3.5 shrink-0" /></a> : page || "—"}</Detail>
               <Detail label="Received (IST)">{enquiryDateTime(enquiry.receivedAt)}</Detail><Detail label="Last updated (IST)">{enquiryDateTime(enquiry.updatedAt)}</Detail>
             </dl><p className="mt-5 border-t pt-4 text-xs text-muted-foreground">{notification[enquiry.notification]}</p></CardContent></Card>
           </div>
-          <Card className="lg:col-span-2"><CardHeader><CardTitle>Follow-up</CardTitle></CardHeader><CardContent>
+          <Card className="max-lg:order-first lg:col-span-2"><CardHeader><CardTitle>Follow-up</CardTitle></CardHeader><CardContent>
             <form onSubmit={save}>
               <fieldset disabled={saving || loading || replyBusy} className="grid min-w-0 gap-4" aria-busy={saving}>
                 <div className="grid gap-2"><Label htmlFor="enquiry-status">Status</Label><select id="enquiry-status" value={status} onChange={(e) => setStatus(e.target.value as EnquiryStatus)} className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-xs">{Object.entries(enquiryStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>

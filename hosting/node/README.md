@@ -193,6 +193,15 @@ path under systemd, provision ownership and a narrowly scoped writable path in t
 The PHP and Cloudflare adapters use the shared delivery behavior without this Node filesystem store.
 They do not populate the admin inbox unless a separate persistent storage integration is provided.
 
+### New-lead alerts
+
+An admin turns alerts on for a phone or browser on the Enquiries page; each new lead then shows a notification there,
+also while the dashboard is closed. They use standard Web Push (`server/push.ts`) and need no account or environment
+variable. The server's key and the devices are in `push-devices.json` in the enquiry directory: back it up with the
+leads, because losing it means every device must turn alerts on again. Devices whose account is no longer an admin
+get nothing. The API needs outgoing HTTPS to the browsers' push services (for Chrome, `fcm.googleapis.com`).
+The Android app is in [`android/`](../../android/README.md).
+
 ### Enquiry exports and replies
 
 Admins can filter by search text, status, service and received date, change the sort order and choose

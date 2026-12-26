@@ -22,14 +22,14 @@ export const fieldDomId = (path: Path) => `field-${path.join("-")}`;
 
 export function PageHeader({ title, description, actions, status }: { title: string; description?: ReactNode; actions?: ReactNode; status?: ReactNode }) {
   return (
-    <div className="sticky top-14 z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
-      <div className="flex flex-col items-start gap-x-4 gap-y-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="min-w-0 w-full sm:w-auto sm:flex-1">
+    <div className="sticky top-14 z-20 -mx-3 -mt-4 mb-4 border-b bg-background/95 px-3 py-2 sm:-mx-4 sm:mt-0 sm:mb-6 sm:px-4 sm:py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-36">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-heading text-xl font-bold tracking-tight">{title}</h1>
+            <h1 className="font-heading text-lg font-bold tracking-tight sm:text-xl">{title}</h1>
             {status}
           </div>
-          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="mt-0.5 text-sm text-muted-foreground max-sm:hidden">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
@@ -352,7 +352,7 @@ function ListControl({ field, value, onChange, path, problem }: ControlProps<Lis
         {field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
       </div>
       {listError && <p className="text-sm font-medium text-destructive">{listError}</p>}
-      <ol className={compact ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-3" : "grid gap-3"}>
+      <ol className={compact ? "grid gap-3 lg:grid-cols-2 xl:grid-cols-3" : "grid gap-3"}>
         {items.map((item, i) => {
           const itemProblem = problem && problem.path.length > path.length && samePath(problem.path.slice(0, path.length + 1), [...path, i]);
           return (
