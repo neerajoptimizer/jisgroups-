@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { CtaBand, PageHero } from "@/components/sections";
 import { getPosts } from "@/lib/blog";
 import { buildMetadata } from "@/lib/seo";

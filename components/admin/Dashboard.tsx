@@ -136,10 +136,10 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
         {isAdmin && enquiriesEnabled && <Button size="sm" onClick={() => navigate({ page: "enquiries" })}><Inbox /> Open enquiries</Button>}
       </div>
       {enquiryError && <p role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"><CircleAlert className="size-4 shrink-0" /> Could not load enquiry counts: {enquiryError}</p>}
-      {isAdmin && enquiriesEnabled && !enquiryError && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {isAdmin && enquiriesEnabled && !enquiryError && <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="New enquiries" value={enquiryCounts?.new} onClick={() => navigate({ page: "enquiries" })} />
         <Stat label="Contacted" value={enquiryCounts?.contacted} onClick={() => navigate({ page: "enquiries" })} />
-        <Stat label="Closed" value={enquiryCounts?.closed} onClick={() => navigate({ page: "enquiries" })} />
+        <Stat label="Qualified" value={enquiryCounts?.qualified} onClick={() => navigate({ page: "enquiries" })} />
         <Stat label="All enquiries" value={enquiryCounts?.total} onClick={() => navigate({ page: "enquiries" })} />
       </div>}
       <Card><CardHeader><CardTitle>Website editing is unavailable</CardTitle><CardDescription>Posts, gallery and website settings need the content database, which the server could not open. {isAdmin && enquiriesEnabled ? "Your enquiries inbox is connected separately and remains available." : "Ask an administrator to check the server configuration."}</CardDescription></CardHeader></Card>
@@ -191,14 +191,14 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
         </div>
       )}
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${isAdmin ? enquiriesEnabled && !enquiryError ? "xl:grid-cols-5" : "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
+      <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${isAdmin ? enquiriesEnabled && !enquiryError ? "xl:grid-cols-5" : "xl:grid-cols-4" : "lg:grid-cols-3"}`}>
         {isAdmin && enquiriesEnabled && !enquiryError && <Stat label="New enquiries" value={enquiryCounts?.new} onClick={() => navigate({ page: "enquiries" })} />}
         <Stat label={storage === "local" ? "Published locally" : "Published posts"} value={published} onClick={() => navigate({ page: "posts" })} />
         <Stat label="Drafts" value={drafts} onClick={() => navigate({ page: "posts" })} />
         {isAdmin ? (
           <>
             <Stat label="Clients shown" value={s?.clients.items.length} onClick={() => navigate({ page: "settings", section: "clients" })} />
-            <Card size="sm">
+            <Card size="sm" className="max-sm:col-span-2">
               <CardHeader>
                 <CardDescription>{storage === "local" ? "Local website" : "Website"}</CardDescription>
               </CardHeader>

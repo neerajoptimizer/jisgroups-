@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { ArrowRight, CheckCircle2, MapPin, Phone, ShieldCheck } from "lucide-react";
 import { EnquiryForm } from "@/components/EnquiryForm";
 import { ContactLink } from "@/components/ContactLink";

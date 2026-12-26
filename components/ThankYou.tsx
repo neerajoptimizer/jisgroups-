@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { ArrowRight, CheckCircle2, Clock, FileText, Phone } from "lucide-react";
 import { site } from "@/lib/site";
 import { WhatsAppIcon } from "./WhatsApp";

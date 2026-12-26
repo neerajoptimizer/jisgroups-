@@ -154,7 +154,7 @@ export function PostList({ publishing }: { publishing: boolean }) {
                     <span className="sr-only">Cover</span>
                   </TableHead>
                   <TableHead className="w-full">Post</TableHead>
-                  <TableHead className="max-md:hidden">Status</TableHead>
+                  <TableHead className="max-lg:hidden">Status</TableHead>
                   <TableHead className="max-lg:hidden">Date</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Actions</span>
@@ -184,12 +184,12 @@ export function PostList({ publishing }: { publishing: boolean }) {
                         {p.title || p.slug}
                       </a>
                       <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
-                        <span className="md:hidden">{p.draft ? "Draft · " : ""}</span>
+                        <span className="lg:hidden">{p.draft ? "Draft · " : ""}</span>
                         {p.author ? `${p.author} · ` : ""}
                         {p.tags.slice(0, 3).join(", ") || "No tags"}
                       </p>
                     </TableCell>
-                    <TableCell className="max-md:hidden">
+                    <TableCell className="max-lg:hidden">
                       <StatusBadge draft={p.draft} />
                     </TableCell>
                     <TableCell className="text-muted-foreground max-lg:hidden">{formatDate(p.date)}</TableCell>

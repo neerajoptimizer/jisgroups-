@@ -244,6 +244,16 @@ try {
   const firstSaved = await repeatStore.get(firstId);
   await repeatStore.update({ id: firstId, status: "closed", notes: firstSaved.notes, updatedAt: firstSaved.updatedAt });
   await expect(repeatPost({ ...first, phone: "098111 22233" }), 200);
+  // Every status can be saved and counted; only finished ones let the same person send a new request.
+  for (const [index, status] of ["new", "not-contacted", "contacted", "qualified", "negotiation", "not-qualified", "won", "lost", "closed"].entries()) {
+    const lead = { ...short, name: `Status ${status}`, phone: `+91 94000 0000${index}` };
+    const { enquiry: saved } = await repeatStore.receive(lead, randomUUID(), "disabled");
+    await repeatStore.update({ id: saved.id, status, notes: "Remark", updatedAt: saved.updatedAt });
+    const listed = await repeatStore.list({ q: lead.name, status });
+    assert.equal(listed.items.find((item) => item.id === saved.id)?.notes, "Remark");
+    assert.ok(listed.counts[status] >= 1);
+    await expect(repeatPost(lead), index < 5 ? 409 : 200);
+  }
   const lastMonth = { ...short, name: "Last Month", phone: "+91 96000 00001" };
   await age((await repeatStore.receive(lastMonth, randomUUID(), "disabled")).enquiry, 31);
   await expect(repeatPost(lastMonth), 200);

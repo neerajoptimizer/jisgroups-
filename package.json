@@ -9,7 +9,7 @@
     "test:api": "node hosting/node/smoke.mjs && npm run test:content-db && npm run test:enquiries",
     "test:content-db": "node hosting/node/content-db-smoke.mjs",
     "test:web": "node hosting/node/web-smoke.mjs",
-    "test:enquiries": "node hosting/node/enquiry-smoke.mjs && node hosting/node/enquiry-inbox-smoke.mjs && node hosting/node/enquiry-workflow-smoke.mjs",
+    "test:enquiries": "node hosting/node/enquiry-smoke.mjs && node hosting/node/enquiry-inbox-smoke.mjs && node hosting/node/enquiry-workflow-smoke.mjs && node hosting/node/push-smoke.mjs",
     "test:deploy": "python3 hosting/node/test-deploy.py",
     "admin:user": "node hosting/node/admin-user.mjs",
     "start": "node .next/standalone/server.js",

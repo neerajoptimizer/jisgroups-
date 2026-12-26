@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+android {
+    namespace 'com.jisgroup.admin'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.jisgroup.admin'
+        minSdk 26
+        targetSdk 35
+        // Raise both for every new APK, or phones refuse to install it over the old one.
+        versionCode 2
+        versionName '1.1'
+    }
+    signingConfigs {
+        release {
+            // Never commit the key. Phones accept updates only when they are signed with this same key.
+            storeFile file(System.getenv('JIS_KEYSTORE') ?: 'missing.jks')
+            storePassword System.getenv('JIS_KEYSTORE_PASSWORD')
+            keyAlias 'jis-admin'
+            keyPassword System.getenv('JIS_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4' }

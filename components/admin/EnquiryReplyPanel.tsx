@@ -93,7 +93,7 @@ export function EnquiryReplyPanel({ enquiry, delivery, disabled, onUpdated, onDi
   }
 
   async function reloadHistory() {
-    if (locked || (dirty && !confirm("Reload the latest reply? Your unsaved reply text will be replaced; internal notes will stay as you typed them."))) return;
+    if (locked || (dirty && !confirm("Reload the latest reply? Your unsaved reply text will be replaced; remarks will stay as you typed them."))) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await api<EnquiryDetailResult>(`/enquiry?id=${encodeURIComponent(enquiry.id)}`);

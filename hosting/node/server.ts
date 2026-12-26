@@ -9,6 +9,9 @@ import type { AdminStore } from "../../server/admin-store";
 import { ContentDb, contentDb, contentDbPath } from "../../server/content-db";
 import { createDbContentStore } from "../../server/db-content-store";
 import { createEnquiryStore } from "../../server/enquiry-store";
+import { accounts } from "../../server/admin-auth";
+import { createPushService } from "../../server/push";
+import { site } from "../../lib/site";
 import { json, type Env } from "../../server/env";
 
 const MAX_BODY_BYTES = 20_000;
@@ -51,6 +54,13 @@ const enquiryDirectory = localRoot
     ? join(process.env.ProgramData || "C:\\ProgramData", "JISGroup", "enquiries")
     : "/var/lib/jis-group/enquiries");
 const enquiryStore = createEnquiryStore(enquiryDirectory);
+// Beside the leads: the inbox reads only files named by an enquiry ID.
+const push = createPushService(join(enquiryDirectory, "push-devices.json"), site.url, (user) => accounts(env).get(user)?.role === "admin");
+/** Runs in the background: a visitor never waits for it, and a failure never affects the saved lead. */
+function onNewLead(id: string, data: { name?: string; city?: string; service?: string }) {
+  push.notify({ title: `New lead: ${data.name}`, body: [data.service, data.city].filter(Boolean).join(" · "), url: `/admin#/enquiries/${id}`, tag: id })
+    .catch(() => console.error("[push] Lead alerts could not be sent."));
+}
 
 // Existing shared handlers use fetch. Bound each external request without changing them.
 const nativeFetch = globalThis.fetch;
@@ -150,11 +160,11 @@ const server = createServer(async (req, res) => {
     if (method !== "POST") req.resume();
     const request = new Request(`http://127.0.0.1${path}${admin ? url.search : ""}`, { method, headers, body });
     const response = admin
-      ? await onAdminRequest({ request, env, ip: clientIp(req), store, enquiryStore,
+      ? await onAdminRequest({ request, env, ip: clientIp(req), store, enquiryStore, push,
         replyPreview: !!localRoot && process.env.ADMIN_REPLY_SEND_IN_PREVIEW !== "1" })
       : path === "/api/captcha"
         ? await onRequestGet({ request, env })
-        : await onRequestPost({ request, env, enquiryStore, storageOnly: !!localRoot });
+        : await onRequestPost({ request, env, enquiryStore, storageOnly: !!localRoot, onNewLead });
     await send(res, response);
   } catch (error) {
     if (error instanceof BodyTooLarge) {
