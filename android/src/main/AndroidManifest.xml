@@ -14,8 +14,15 @@
             </intent-filter>
         </activity>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
-        <!-- Chrome hands the website's notifications to this app. -->
-        <service android:name=".LeadAlertService" android:exported="true">
+        <!-- Required: the library enables this screen on every start, and crashes when it is not declared. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://jisgroup.in" />
+        </activity>
+        <!-- Brings the open app to the front when a notification is tapped. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+        <!-- Chrome hands the website's notifications to this app, which shows them as pop-ups with sound. -->
+        <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:exported="true">
+            <meta-data android:name="androidx.browser.trusted.USE_HIGH_PRI_NOTIFICATIONS" android:value="true" />
             <meta-data android:name="android.support.customtabs.trusted.SMALL_ICON" android:resource="@drawable/ic_alert" />
             <intent-filter>
                 <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
