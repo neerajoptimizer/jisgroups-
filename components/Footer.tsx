@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { ArrowRight, Building2, Clock, Mail, MapPin, Phone } from "lucide-react";
 import { getSocialProfiles, site } from "@/lib/site";
 import { services } from "@/lib/services";

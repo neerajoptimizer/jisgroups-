@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { services } from "@/lib/services";
 
 export default function NotFound() {

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { MapPin } from "lucide-react";
 import { CtaBand, PageHero, SectionHeading } from "@/components/sections";
 import { cities, regions } from "@/lib/locations";

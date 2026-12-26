@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { ArrowRight, CheckCircle2, MapPin, Phone } from "lucide-react";
 import { Icon } from "./Icon";
 import { JsonLd } from "./JsonLd";

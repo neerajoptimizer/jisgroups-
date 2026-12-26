@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { ArrowRight } from "lucide-react";
 import { CtaBand, HowItWorks, PageHero, SectionHeading, ServicesGrid, WhyChoose } from "@/components/sections";
 import { services } from "@/lib/services";
