@@ -13,4 +13,4 @@ cd android && JIS_KEYSTORE=/path/jis-admin.jks JIS_KEYSTORE_PASSWORD=... gradle 
 and copy `build/outputs/apk/release/jis-admin-release.apk` to `public/jis-admin.apk`.
 
 The signing key is private and is not in this repository. Phones only accept updates signed with the same key, and
-`public/.well-known/assetlinks.json` holds its fingerprint: with another key, update that file and reinstall the app.
+`public/assetlinks.json` holds its fingerprint: with another key, update that file and reinstall the app.
