@@ -1,7 +1,7 @@
 import { normalizePost, serializePost, SLUG_RE, validatePost } from "../lib/blog-format";
 import { checkSettings, SECTIONS, serializeSettings, SETTINGS_PATH, settingsImages, UPLOAD_DIRS } from "../lib/settings-schema";
 import { accounts, adminConfigured, clearedCookie, sessionCookie, sessionUser, verifyPassword, verifyTotp, type Role } from "./admin-auth";
-import { StoreError, type AdminStore, type Upload } from "./admin-store";
+import { inScope, StoreError, type AdminStore, type Upload, type UploadScope } from "./admin-store";
 import { isAllowedOrigin, json as responseJson, type Env } from "./env";
 import { ENQUIRY_STATUSES, EnquiryStoreError, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReplyInput } from "../lib/enquiries";
 import { enquiriesCsv } from "./enquiry-csv";
@@ -13,13 +13,13 @@ const json = (data: unknown, status = 200, headers: Record<string, string> = {})
 
 /**
  * /api/admin/* — the admin dashboard's API. Every route but login needs a session cookie;
- * settings and the activity log also need the admin role (editors only manage blog posts).
+ * settings, service pages and the activity log also need the admin role (editors only manage blog posts).
  * Content is saved to the database the website renders from, so saves are live immediately.
  */
 
 /** Largest request body for an admin route: saves carry compressed images. */
 export const adminBodyLimit = (path: string) =>
-  path === "/api/admin/save" || path === "/api/admin/settings" ? 16 * 1024 * 1024 : path === "/api/admin/enquiry" || path === "/api/admin/enquiry/reply" ? 64 * 1024 : 20_000;
+  path === "/api/admin/save" || path === "/api/admin/settings" || path === "/api/admin/service-page" ? 16 * 1024 * 1024 : path === "/api/admin/enquiry" || path === "/api/admin/enquiry/reply" ? 64 * 1024 : 20_000;
 
 const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/login": { methods: ["POST"] },
@@ -30,6 +30,8 @@ const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/save": { methods: ["POST"] },
   "/delete": { methods: ["POST"] },
   "/settings": { methods: ["GET", "POST"], role: "admin" },
+  "/service-pages": { methods: ["GET"], role: "admin" },
+  "/service-page": { methods: ["GET", "POST"], role: "admin" },
   "/activity": { methods: ["GET"], role: "admin" },
   "/enquiries": { methods: ["GET"], role: "admin" },
   "/enquiry": { methods: ["GET", "POST"], role: "admin" },
@@ -110,15 +112,15 @@ function imageType(base64: string): "png" | "jpg" | "webp" | null {
   return null;
 }
 
-/** New images sent with a save. Blog saves may only write blog assets; existing shared references are unaffected. */
-function readImages(raw: unknown, referenced: (path: string) => boolean, scope: "blog" | "settings"): Upload[] | string {
+/** New images sent with a save. Blog and service page saves may only write their own folder; existing shared references are unaffected. */
+function readImages(raw: unknown, referenced: (path: string) => boolean, scope: UploadScope): Upload[] | string {
   if (raw === undefined) return [];
   if (!Array.isArray(raw) || raw.length > MAX_IMAGES) return `Attach at most ${MAX_IMAGES} new images per save.`;
   const out: Upload[] = [];
   for (const item of raw) {
     const path = typeof item?.path === "string" ? item.path : "";
     const data = typeof item?.data === "string" ? item.data : "";
-    if (scope === "blog" && !path.startsWith("/images/blog/")) return "Blog image uploads must use /images/blog/.";
+    if (!inScope(scope, path)) return `These image uploads must use /images/${scope}/.`;
     const ext = UPLOAD_PATH_RE.exec(path)?.[1];
     if (!ext || !data || data.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(data)) return "An image is too large or invalid (JPG, PNG or WebP up to 3 MB).";
     const type = imageType(data);
@@ -129,7 +131,7 @@ function readImages(raw: unknown, referenced: (path: string) => boolean, scope: 
 }
 
 function storeFailure(e: unknown) {
-  if (e instanceof StoreError) return json({ error: e.message }, e.status);
+  if (e instanceof StoreError) return json({ error: e.message, problem: e.problem }, e.status);
   console.error("[admin] Content database request failed", e instanceof Error ? `${e.name}: ${e.message}` : e);
   return json({ error: "Could not read or save website content. Please try again." }, 503);
 }
@@ -320,6 +322,23 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
       const message = `settings: update ${changed.join(", ") || "images"} (${user.name} via admin)`;
       const saved = await store.saveFile({ path: SETTINGS_PATH, text: serializeSettings(settings), baseSha, images, message, user: user.name });
       return json({ ...saved, settings });
+    }
+
+    if (route === "/service-pages") return json({ pages: await store.listServicePages() });
+
+    if (route === "/service-page" && method === "GET") return json(await store.getServicePage(url.searchParams.get("path") || ""));
+
+    if (route === "/service-page") {
+      const baseSha = str(body.baseSha);
+      const record = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+      const content = record(body.content);
+      const seo = record(body.seo);
+      if (!SHA_RE.test(baseSha) || !content || !seo) return json({ error: "Invalid request." }, 400);
+      const texts = JSON.stringify(content);
+      const images = readImages(body.images, (p) => texts.includes(JSON.stringify(p)), "services");
+      if (typeof images === "string") return json({ error: images }, 400);
+      const replaceCitySeo = (["title", "description"] as const).filter((key) => Array.isArray(body.replaceCitySeo) && body.replaceCitySeo.includes(key));
+      return json(await store.saveServicePage({ path: str(body.path), content, seo, replaceCitySeo, baseSha, images, user: user.name }));
     }
 
     // "/activity": recent content changes, newest first.

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { e164, getPageSeo, getSocialProfiles, seoSettings, site } from "./site";
-import { SITE_URL } from "./site-data";
+import { fullTitle, SITE_URL } from "./site-data";
 
 export const absoluteUrl = (path = "/") => `${SITE_URL}${path === "/" ? "" : path}`;
 
@@ -25,7 +25,8 @@ export function buildMetadata({
   const title = override?.title || defaultTitle;
   const description = override?.description || defaultDescription;
   return {
-    title,
+    // The root layout adds the business name to titles. One that already ends with it stays as it is.
+    title: title === fullTitle(title, site.name) ? { absolute: title } : title,
     description,
     keywords,
     alternates: { canonical: url },

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ServiceDetail } from "@/components/ServiceDetail";
 import { getCityService } from "@/lib/services";
+import { citySeo } from "@/lib/local";
 import { getCity } from "@/lib/locations";
 import { buildMetadata } from "@/lib/seo";
 import { site } from "@/lib/site";
@@ -13,8 +14,7 @@ export async function generateMetadata({ params }: Props) {
   const c = getCity(citySlug);
   if (!s || !c) return {};
   return buildMetadata({
-    title: `${s.name} in ${c.name} | Verified ${s.shortName}`,
-    description: `Hire trusted ${s.keyword} in ${c.name}, ${c.state}. Verified, trained & supervised staff for ${c.areas.slice(0, 3).join(", ")} and across ${c.name}. Proposal in 24 hrs — call ${site.phone}.`,
+    ...citySeo(s, c, site.phone),
     path: `/services/${s.slug}/${c.slug}`,
     image: s.image,
     keywords: [`${s.keyword} in ${c.name}`, `${s.keyword} ${c.name}`, `${s.shortName.toLowerCase()} in ${c.name}`, `${s.keyword} company in ${c.name}`, `${s.keyword} near me`],

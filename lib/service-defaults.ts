@@ -1,31 +1,14 @@
-export type IconName =
-  | "shield"
-  | "sparkles"
-  | "building"
-  | "users"
-  | "arrowUpDown"
-  | "headset"
-  | "wallet";
+import { CTA_TEXT, type ListingContent, type SeoText, type Service, type ServiceContent } from "./service-content";
 
-export type Service = {
-  slug: string;
-  name: string;
-  shortName: string;
-  keyword: string; // primary search phrase, e.g. "security guard services"
-  icon: IconName;
-  image: string;
-  summary: string;
-  intro: string[];
-  highlights: string[];
-  roles: { title: string; text: string }[];
-  benefits: { title: string; text: string }[];
-  process: string[];
-  faqs: { q: string; a: string }[];
-  /** false: one page for all of India, without /services/<slug>/<city> pages (their copy is about staff on site). */
-  cityPages?: false;
-};
+/**
+ * The built-in text of the service pages. Admins change it at /admin (Service pages): their changes
+ * are kept in the content database and replace single fields of this text. A field left out here is
+ * empty, and the page writes that text itself (autoTexts in service-content.ts).
+ */
+type BuiltIn = Pick<Service, "slug" | "icon" | "seoDescription" | "name" | "shortName" | "keyword" | "summary" | "image" | "intro" | "highlights" | "roles" | "benefits" | "process" | "faqs"> &
+  Partial<Service>;
 
-export const services: Service[] = [
+const builtIn: BuiltIn[] = [
   {
     slug: "security-guard-services",
     name: "Security Guard Services",
@@ -35,6 +18,23 @@ export const services: Service[] = [
     image: "/images/gallery/security-guards.jpg",
     summary:
       "Uniformed, verified and trained security guards for corporate offices, industries, hotels, residential societies and institutions — with round-the-clock supervision.",
+    seoDescription:
+      "Security guard services across India: verified, trained and uniformed guards for offices, factories, hotels and societies. 24×7 support, proposal in 24 hours.",
+    layout: "landing",
+    heroEyebrow: "For companies in Delhi NCR",
+    heroTitle: "Security Guard Services for Companies",
+    heroSubtitle: "Police-verified, trained and uniformed guards for your site. JIS handles hiring, wages, PF, ESIC and replacements.",
+    heroPoints: [
+      "Proposal in 24 hours, with full cost structure",
+      "Absent guard replaced before the shift starts",
+      "No placement fee",
+    ],
+    formTitle: "Get a security guard quote",
+    staffLabel: "Guards required",
+    trustTitle: "A private security agency trusted by 36+ organisations",
+    galleryPhotos: ["security-guards", "jis-team", "facility-staff", "housekeeping-team"],
+    faqTitle: "Security guard services: your questions answered",
+    finalTitle: "Need security guards in Delhi NCR? Get your proposal in 24 hours",
     intro: [
       "Security is the first impression your premises make and the last line of defence for your people and assets. JIS Group provides professionally managed security guard services for corporates, factories, warehouses, hotels, hospitals, schools, residential societies and construction sites across India.",
       "Every guard we deploy is background-verified, medically fit, trained in access control, fire safety and emergency response, and turned out in a smart JIS uniform. Field officers conduct day and night checks, and our 24×7 control desk ensures any absenteeism is covered with a quick replacement — so your post is never left unmanned.",
@@ -70,6 +70,24 @@ export const services: Service[] = [
     ],
     faqs: [
       {
+        q: "How much do security guard services cost?",
+        a: "It depends on the number of guards, shift hours and site. Share these details and we send a proposal with the full cost structure within 24 hours.",
+      },
+      {
+        q: "How soon can guards start?",
+        a: "Usually within a few days of your work order, depending on the number of guards and the location.",
+      },
+      {
+        q: "What happens if a guard does not turn up?",
+        a: "Our 24×7 operations desk arranges a reliever for that shift.",
+      },
+      {
+        q: "How do we compare security guard companies?",
+        a: "Check guard verification, replacement support, supervision and compliance documents. Ask us for ours with your proposal.",
+      },
+    ],
+    sharedFaqs: [
+      {
         q: "Are your security guards police verified?",
         a: "Yes. Every guard goes through identity, address and police verification before deployment, and copies of the documents are available to the client on request.",
       },
@@ -96,6 +114,22 @@ export const services: Service[] = [
     image: "/images/gallery/cafeteria-cleaning.jpg",
     summary:
       "Trained housekeeping staff for offices, hotels, hospitals and commercial spaces — following strict safety, hygiene and quality standards.",
+    seoDescription:
+      "Housekeeping services for offices, hotels, hospitals and commercial spaces across India: trained staff, daily checklists, strict hygiene. Proposal in 24 hours.",
+    layout: "landing",
+    heroEyebrow: "For companies in Delhi NCR",
+    heroTitle: "Commercial Housekeeping Services",
+    heroSubtitle: "Trained, uniformed teams with supervision and daily checklists. Take staff only, or staff with machines and cleaning materials.",
+    heroPoints: [
+      "Proposal in 24 hours, with full cost structure",
+      "Absent staff replaced before the shift starts",
+      "No placement fee",
+    ],
+    formTitle: "Get a housekeeping quote",
+    trustTitle: "A housekeeping agency trusted by 36+ organisations",
+    galleryPhotos: ["table-cleaning", "cafeteria-cleaning", "office-sanitising", "pantry-staff"],
+    faqTitle: "Housekeeping services: your questions answered",
+    finalTitle: "Need housekeeping staff in Delhi NCR? Get your proposal in 24 hours",
     intro: [
       "A clean, hygienic workplace is good for health, morale and business. JIS provides professional housekeeping services for corporate offices, IT parks, hotels, hospitals, schools, malls and residential complexes — managed by trained supervisors and backed by daily checklists.",
       "Our housekeeping executives are trained in surface-specific cleaning, chemical handling, washroom hygiene, pantry upkeep and waste segregation. We can deploy staff only, or staff with machines, consumables and chemicals, depending on what works best for your facility.",
@@ -131,6 +165,24 @@ export const services: Service[] = [
     ],
     faqs: [
       {
+        q: "How much do commercial housekeeping services cost?",
+        a: "It depends on the number of staff, shift hours, your site, and whether you need machines and materials. We send the full cost structure within 24 hours.",
+      },
+      {
+        q: "Do you bring cleaning materials and machines?",
+        a: "Yes, if you want them. Choose staff only, or a full package with consumables, eco-friendly chemicals and machines.",
+      },
+      {
+        q: "What do your housekeeping services include?",
+        a: "Office cleaning, hotel housekeeping, pantry staff and hygiene support.",
+      },
+      {
+        q: "How do we choose a housekeeping service provider?",
+        a: "Check staff verification, training, replacement support and billing proof. We bill against attendance.",
+      },
+    ],
+    sharedFaqs: [
+      {
         q: "Do you provide cleaning materials and machines?",
         a: "Yes. You can choose manpower-only housekeeping or a turnkey contract where JIS supplies consumables, eco-friendly chemicals and cleaning machines.",
       },
@@ -153,6 +205,22 @@ export const services: Service[] = [
     image: "/images/gallery/jis-team.jpg",
     summary:
       "End-to-end integrated facility management — front office, technicians, lift operators and supervisors — with daily reporting from a single partner.",
+    seoDescription:
+      "Facility management services across India: front office, technicians, lift operators and supervisors from one partner, with daily reports. Proposal in 24 hours.",
+    layout: "landing",
+    heroEyebrow: "For companies in Delhi NCR",
+    heroTitle: "Facility Management & Manpower Services",
+    heroSubtitle: "Front office, technical, admin and support staff under one contract. JIS manages the people, payroll and compliance for you.",
+    heroPoints: [
+      "Proposal in 24 hours, with full cost structure",
+      "One invoice for all your sites",
+      "No placement fee",
+    ],
+    formTitle: "Get a manpower quote",
+    trustTitle: "Manpower services trusted by 36+ organisations",
+    galleryPhotos: ["jis-team", "facility-staff", "housekeeping-team", "pantry-staff"],
+    faqTitle: "Facility management: your questions answered",
+    finalTitle: "Need staff on site in Delhi NCR? Get your proposal in 24 hours",
     intro: [
       "Managing multiple vendors for security, cleaning, maintenance and front-desk is time-consuming and expensive. JIS Integrated Facility Management (IFM) brings every soft service and key technical role under one contract, one account manager and one invoice.",
       "From reception and front-office staff to electricians, plumbers, lift operators and facility supervisors, we run your building's day-to-day operations against an agreed SLA — with daily reporting so your admin team always knows what is happening on the ground.",
@@ -188,6 +256,24 @@ export const services: Service[] = [
     ],
     faqs: [
       {
+        q: "How much do facility management services cost?",
+        a: "It depends on the roles, number of staff, shift hours and sites. Share your requirement and we send the full cost structure within 24 hours.",
+      },
+      {
+        q: "What does facility management include?",
+        a: "Front office, technical staff, admin support and a managed workforce with supervisors and daily reporting.",
+      },
+      {
+        q: "Can you take over from our current vendor?",
+        a: "Yes. We plan the handover so services keep running, and suitable staff already on your site can be absorbed after verification.",
+      },
+      {
+        q: "How soon can staff start?",
+        a: "Usually within a few days of your work order, depending on the number of staff and the location.",
+      },
+    ],
+    sharedFaqs: [
+      {
         q: "What is integrated facility management?",
         a: "Integrated facility management (IFM) means one company manages all your building's support services — security, housekeeping, front office, technical staff — under a single contract and point of contact.",
       },
@@ -210,6 +296,8 @@ export const services: Service[] = [
     image: "/images/gallery/facility-staff.jpg",
     summary:
       "Admin, skilled and semi-skilled outsourced manpower on short- or long-term contracts, with rapid deployment anywhere in India.",
+    seoDescription:
+      "Manpower outsourcing services across India: admin, skilled and semi-skilled staff on short- or long-term contracts. No placement fee. Proposal in 24 hours.",
     intro: [
       "Need people on the ground fast — without adding to your payroll or compliance load? JIS provides outsourced manpower on our rolls, deployed at your site and managed by us. You get productive staff; we handle hiring, verification, wages, PF, ESIC and replacements.",
       "We are not a placement agency. We work with verified organisations that want a long-term service partner, providing admin and office support staff, skilled and semi-skilled workforce, and contract staffing on short- or long-term engagements.",
@@ -267,6 +355,8 @@ export const services: Service[] = [
     image: "/images/gallery/jis-team.jpg",
     summary:
       "Trained, courteous lift operators for commercial towers, hospitals, malls, hotels and residential high-rises.",
+    seoDescription:
+      "Lift operator services across India: trained, courteous operators for commercial towers, hospitals, malls, hotels and residential towers. Proposal in 24 hours.",
     intro: [
       "In busy commercial towers, hospitals and malls, a trained lift operator keeps people moving safely and efficiently. JIS provides uniformed lift operators trained in safe operation, load management, passenger etiquette and emergency rescue procedures.",
       "Our lift operators work closely with your security and maintenance teams, report faults immediately and maintain daily logbooks — improving safety and extending equipment life.",
@@ -318,6 +408,8 @@ export const services: Service[] = [
     image: "/images/gallery/pantry-staff.jpg",
     summary:
       "Receptionists, front-office executives, office assistants, pantry staff and MIS executives to keep your office running smoothly.",
+    seoDescription:
+      "Admin support staff across India: verified receptionists, front-office executives, office assistants, pantry staff and MIS executives. Proposal in 24 hours.",
     intro: [
       "Your administration team should focus on decisions, not on chasing attendance and replacements. JIS provides trained admin and office support staff — from receptionists and front-office executives to office boys, pantry staff and MIS executives — fully managed by us.",
       "Our admin support staff are well-groomed, verified and trained in office etiquette, so they represent your organisation professionally from the reception desk to the boardroom.",
@@ -372,6 +464,41 @@ export const services: Service[] = [
     image: "/images/payroll-services.jpg",
     cityPages: false,
     summary: "Transfer your salary fund to JIS and we pay each employee's salary into their bank account.",
+    seoDescription:
+      "Payroll services in India: transfer your monthly salary fund to JIS and we pay your employees. Salary sheet, slips and payment report. Proposal in 24 hours.",
+    layout: "payroll",
+    heroTitle: "Payroll Services for Every Business",
+    heroPoints: [
+      "One transfer from you, every employee paid",
+      "Nothing is paid until you approve the salary sheet",
+      "Proposal in 24 hours, with full cost structure",
+    ],
+    formTitle: "Get a payroll quote",
+    staffLabel: "Number of employees",
+    overviewTitle: "You send one fund.\nEvery employee gets paid.",
+    flowTitle: "How your fund becomes salaries",
+    flow: [
+      { title: "Your business", text: "Approves the salary sheet and transfers the total to JIS.", sends: "Salary fund" },
+      { title: "JIS", text: "Checks the fund, pays each salary and sends you the payment report.", sends: "Salaries" },
+      { title: "Your employees", text: "Get their salary in their own bank accounts.", sends: "" },
+    ],
+    rolesTitle: "What's included in payroll",
+    rolesText: "The monthly salary work, from attendance to the final report.",
+    benefitsTitle: "Salary day without the extra work",
+    processTitle: "Your part and ours, step by step",
+    compareTitle: "Payroll services or manpower outsourcing?",
+    compareText: "JIS pays the salaries in both. The difference is whose employees they are.",
+    payrollFit: "Choose this if you already have your own team.",
+    outsourcingFit: "Choose this if you need people to work at your site.",
+    compare: [
+      { label: "Employees", payroll: "On your rolls", outsourcing: "On JIS rolls, working at your site" },
+      { label: "Hiring & replacements", payroll: "Done by you", outsourcing: "Done by JIS" },
+      { label: "Salaries", payroll: "Paid by JIS from the fund you transfer", outsourcing: "Paid by JIS, with PF and ESIC handled" },
+      { label: "You pay", payroll: "The salary fund and a service charge", outsourcing: "One monthly invoice, based on attendance" },
+    ],
+    faqTitle: "Payroll services: FAQs",
+    finalTitle: "Want JIS to run your payroll? Get your proposal in 24 hours",
+    finalText: "Tell us how many employees you pay and where you are based.",
     intro: [
       "Paying salaries takes work every month: attendance, deductions, bank transfers and a salary slip for each person. With JIS payroll services you transfer one salary fund to us, and we pay all your employees from it.",
       "Your employees stay on your rolls and you stay in control. You decide the salaries, and you approve the salary sheet before anything is paid. Any business can use the service, from a single shop or clinic to a factory or a company with several branches.",
@@ -440,8 +567,31 @@ export const services: Service[] = [
   },
 ];
 
-export const getService = (slug: string) => services.find((s) => s.slug === slug);
+const empty: ServiceContent = {
+  name: "", shortName: "", keyword: "", summary: "", image: "", imageAlt: "",
+  heroEyebrow: "", heroTitle: "", heroSubtitle: "", heroPoints: [], formTitle: "", staffLabel: "",
+  overviewTitle: "", intro: [], highlights: [], rolesTitle: "", rolesText: "", roles: [], benefitsTitle: "", benefits: [], processTitle: "", process: [],
+  trustTitle: "", photosTitle: "", photosText: "", photos: [], industriesTitle: "", locationsTitle: "", locationsText: "",
+  faqTitle: "", faqs: [], sharedFaqs: [], finalTitle: "", finalText: "",
+  cityHeroTitle: "", cityHeroSubtitle: "", cityOverviewTitle: "", cityIntro: [], cityFaqs: [], citySeoTitle: "", citySeoDescription: "",
+  flowTitle: "", flow: [], compareTitle: "", compareText: "", payrollFit: "", outsourcingFit: "", compare: [],
+};
 
-/** The services with a page for each city: /services/<slug>/<city>. */
-export const cityServices = services.filter((s) => s.cityPages !== false);
-export const getCityService = (slug: string) => cityServices.find((s) => s.slug === slug);
+/** In menu order. */
+export const defaultServices: Service[] = builtIn.map((service, order) => ({
+  layout: "standard", cityPages: true, galleryPhotos: [], ...empty, ...service, order,
+}));
+
+export const defaultListing: ListingContent = {
+  heroEyebrow: "What we do",
+  heroTitle: "Facility & Workforce Services Under One Roof",
+  heroSubtitle: "From security to maintenance, JIS provides complete facility outsourcing solutions — verified people, supervised daily, billed transparently.",
+  tableTitle: "What's Included in Each Service",
+  finalTitle: "Get a Free Quote for Your Business",
+  finalText: CTA_TEXT,
+};
+
+export const listingSeo: SeoText = {
+  title: "Security, Housekeeping & Facility Services",
+  description: "Security guards, housekeeping, facility management, manpower outsourcing, lift operators, admin support staff and payroll services across India from JIS Group.",
+};

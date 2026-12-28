@@ -1,21 +1,21 @@
 "use client";
 
 import { useEffect, useState, useId } from "react";
-import { ArrowRight, CircleAlert, CircleCheck, FilePlus2, FileSearch, History, Inbox, Info, MapPin, Newspaper } from "lucide-react";
+import { ArrowRight, Briefcase, CircleAlert, CircleCheck, FilePlus2, FileSearch, History, Inbox, Info, MapPin, Newspaper } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SectionId, Settings } from "@/lib/settings-schema";
 import type { EnquiryList } from "@/lib/enquiries";
 import { describe, LiveStatus } from "./ActivityPage";
-import { api, ApiError, displayName, formatDate, timeAgo, type Activity, type ListedPost } from "./client";
+import { api, ApiError, displayName, formatDate, timeAgo, type Activity, type ListedPost, type ListedServicePage } from "./client";
 import { hashOf, useAdmin, type Route } from "./context";
 import { StatusBadge } from "./PostList";
 
 type Check = { ok: boolean; info?: boolean; text: string; to: Route };
 
 /** Search-engine and trust checks an admin can act on. */
-function seoChecks(s: Settings, posts: ListedPost[] | null, pageCount: number): Check[] {
+function seoChecks(s: Settings, posts: ListedPost[] | null, servicePages: ListedServicePage[] | null, pageCount: number): Check[] {
   const to = (section: SectionId): Route => ({ page: "settings", section });
   const missing = s.registrations.items.filter((r) => !r.number).map((r) => r.label);
   const socials = Object.values(s.social).filter(Boolean).length;
@@ -51,6 +51,14 @@ function seoChecks(s: Settings, posts: ListedPost[] | null, pageCount: number): 
       to: to("pages"),
     },
   ];
+  if (servicePages) {
+    const count = servicePages.filter((p) => p.suggestions.length).length;
+    checks.push({
+      ok: count === 0,
+      text: count ? `${count} of ${servicePages.length} service pages ${count === 1 ? "has" : "have"} SEO suggestions.` : `All ${servicePages.length} service pages pass the SEO checks.`,
+      to: { page: "services" },
+    });
+  }
   if (posts) {
     const published = posts.filter((p) => !p.draft);
     const recent = published.some((p) => Date.now() - new Date(p.date).getTime() < 60 * 86400_000);
@@ -72,6 +80,7 @@ const greeting = () => {
 export function Dashboard({ publishing }: { publishing: boolean }) {
   const { user, isAdmin, navigate, settings, sessionExpired, pages, storage, enquiriesEnabled } = useAdmin();
   const [posts, setPosts] = useState<ListedPost[] | null>(null);
+  const [servicePages, setServicePages] = useState<ListedServicePage[] | null>(null);
   const [activity, setActivity] = useState<Activity[] | null>(null);
   const [error, setError] = useState("");
   const [enquiryCounts, setEnquiryCounts] = useState<EnquiryList["counts"] | null>(null);
@@ -105,6 +114,9 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
       api<{ activity: Activity[] }>("/activity")
         .then((r) => setActivity(r.activity))
         .catch(fail);
+      api<{ pages: ListedServicePage[] }>("/service-pages")
+        .then((r) => setServicePages(r.pages))
+        .catch(fail);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publishing, isAdmin]);
@@ -112,7 +124,7 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
   const s = settings.file?.problem ? undefined : settings.file?.settings;
   const published = posts?.filter((p) => !p.draft).length;
   const drafts = posts?.filter((p) => p.draft).length;
-  const checks = isAdmin && s ? seoChecks(s, posts, pages.length) : null;
+  const checks = isAdmin && s ? seoChecks(s, posts, servicePages, pages.length) : null;
   const link = (r: Route, label: string) => (
     <a
       href={hashOf(r)}
@@ -162,6 +174,11 @@ export function Dashboard({ publishing }: { publishing: boolean }) {
           <Button size="sm" onClick={() => navigate({ page: "post" })} disabled={!publishing}>
             <FilePlus2 /> New post
           </Button>
+          {isAdmin && (
+            <Button size="sm" variant="outline" onClick={() => navigate({ page: "services" })}>
+              <Briefcase /> Service pages
+            </Button>
+          )}
           {isAdmin && (
             <Button size="sm" variant="outline" onClick={() => navigate({ page: "settings", section: "contact" })}>
               <MapPin /> Contact details

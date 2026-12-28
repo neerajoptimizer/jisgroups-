@@ -8,7 +8,7 @@
 export const SETTINGS_PATH = "content/settings.json";
 
 /** Folders under public/images that admins can upload into. */
-export const UPLOAD_DIRS = ["blog", "clients", "gallery", "banners", "testimonials", "seo"] as const;
+export const UPLOAD_DIRS = ["blog", "clients", "gallery", "banners", "testimonials", "seo", "services"] as const;
 export type UploadDir = (typeof UPLOAD_DIRS)[number];
 
 // ---------------------------------------------------------------------------------------------
@@ -79,6 +79,8 @@ export type NumberField = Base & { type: "number"; min: number; max: number; ste
 export type ImageField = Base & { type: "image"; dir: UploadDir; /** Largest width kept when uploading, in px. */ width: number; aspect?: string };
 export type StringsField = Base & { type: "strings"; item: "text" | "email"; maxItems: number; itemMax: number; pattern?: RegExp; hint?: string };
 export type DaysField = Base & { type: "days" };
+/** Sentences or paragraphs, one text box each ("strings" are short entries, typed like tags). */
+export type LinesField = Base & { type: "lines"; noun: string; minItems: number; maxItems: number; itemMax: number; rows?: number };
 export type ItemField = TextField | NumberField | ImageField;
 export type ListField = Base & {
   type: "list";
@@ -90,7 +92,7 @@ export type ListField = Base & {
   /** Key of the item field used as the item's heading in the form. */
   title: string;
 };
-export type Field = TextField | NumberField | ImageField | StringsField | DaysField | ListField;
+export type Field = TextField | NumberField | ImageField | StringsField | DaysField | LinesField | ListField;
 
 export type Section = {
   id: SectionId;
@@ -445,7 +447,8 @@ export const sectionById = (id: string) => SECTIONS.find((s) => s.id === id);
 // ---------------------------------------------------------------------------------------------
 
 /** A validation failure: `path` points at the field, e.g. ["items", 3, "logo"]. */
-export type Problem = { section: SectionId; path: (string | number)[]; message: string };
+export type FieldProblem = { path: (string | number)[]; message: string };
+export type Problem = FieldProblem & { section: SectionId };
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u2028\u2029]/g;
 const EMAIL = /^[^\s@<>"'(),;:]+@[^\s@<>"'(),;:]+\.[A-Za-z]{2,}$/;
@@ -526,6 +529,14 @@ function field(f: Field, raw: unknown, path: (string | number)[]): unknown {
       if (!days.length && !f.optional) throw new Invalid(path, `Choose at least one day for ${f.label}.`);
       return days;
     }
+    case "lines": {
+      if (raw !== undefined && !Array.isArray(raw)) throw new Invalid(path, `${f.label}: expected a list.`);
+      const line: TextField = { key: f.key, label: f.label, type: "text", max: f.itemMax, optional: true };
+      const lines = ((raw as unknown[]) || []).map((x, i) => text(line, x, [...path, i])).filter(Boolean);
+      if (lines.length < f.minItems) throw new Invalid(path, `${f.label}: keep at least ${f.minItems} ${f.noun}${f.minItems === 1 ? "" : "s"}.`);
+      if (lines.length > f.maxItems) throw new Invalid(path, `${f.label}: at most ${f.maxItems} ${f.noun}s.`);
+      return lines;
+    }
     case "list": {
       if (raw !== undefined && !Array.isArray(raw)) throw new Invalid(path, `${f.label}: expected a list.`);
       const list = (raw as unknown[]) || [];
@@ -544,20 +555,27 @@ function field(f: Field, raw: unknown, path: (string | number)[]): unknown {
   }
 }
 
-/** Validates and normalises one section's values (unknown keys are dropped). */
-export function checkSection(section: Section, raw: unknown): { value: Record<string, unknown> } | { problem: Problem } {
+/** Validates and normalises the values of a group of fields (unknown keys are dropped). */
+export function checkFields(title: string, fields: Field[], raw: unknown): { value: Record<string, unknown> } | { problem: FieldProblem } {
   try {
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Invalid([], `${section.title}: missing.`);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Invalid([], `${title}: missing.`);
     const value: Record<string, unknown> = {};
-    for (const f of section.fields) value[f.key] = field(f, (raw as Record<string, unknown>)[f.key], [f.key]);
-    if (section.id === "pages") value.items = (value.items as { title: string; description: string }[]).filter((p) => p.title || p.description);
-    const cross = section.check?.(value);
-    if (cross) throw new Invalid([cross.key], cross.message);
+    for (const f of fields) value[f.key] = field(f, (raw as Record<string, unknown>)[f.key], [f.key]);
     return { value };
   } catch (e) {
-    if (e instanceof Invalid) return { problem: { section: section.id, path: e.path, message: e.message } };
+    if (e instanceof Invalid) return { problem: { path: e.path, message: e.message } };
     throw e;
   }
+}
+
+/** Validates and normalises one section's values. */
+export function checkSection(section: Section, raw: unknown): { value: Record<string, unknown> } | { problem: Problem } {
+  const checked = checkFields(section.title, section.fields, raw);
+  if ("problem" in checked) return { problem: { section: section.id, ...checked.problem } };
+  const { value } = checked;
+  if (section.id === "pages") value.items = (value.items as { title: string; description: string }[]).filter((p) => p.title || p.description);
+  const cross = section.check?.(value);
+  return cross ? { problem: { section: section.id, path: [cross.key], message: cross.message } } : { value };
 }
 
 /** Validates a whole settings object, returning the normalised settings or the first problem. */
@@ -581,16 +599,15 @@ export function parseSettings(raw: unknown): Settings {
 /** The file's text: stable key order and a trailing newline, so commits diff cleanly. */
 export const serializeSettings = (s: Settings) => `${JSON.stringify(s, null, 2)}\n`;
 
+/** Every image path in the values of a group of fields. */
+export const fieldImages = (fields: Field[], value: Record<string, unknown>): string[] =>
+  fields.flatMap((f) => {
+    const v = value[f.key];
+    if (f.type === "image") return typeof v === "string" && v ? [v] : [];
+    return f.type === "list" && Array.isArray(v) ? v.flatMap((item) => fieldImages(f.fields, item as Record<string, unknown>)) : [];
+  });
+
 /** Every image path the settings refer to. */
-export function settingsImages(s: Settings): string[] {
-  const found = new Set<string>();
-  const walk = (fields: Field[], value: Record<string, unknown>) => {
-    for (const f of fields) {
-      const v = value[f.key];
-      if (f.type === "image" && typeof v === "string" && v) found.add(v);
-      if (f.type === "list" && Array.isArray(v)) v.forEach((item) => walk(f.fields, item as Record<string, unknown>));
-    }
-  };
-  for (const sec of SECTIONS) walk(sec.fields, s[sec.id] as unknown as Record<string, unknown>);
-  return [...found];
-}
+export const settingsImages = (s: Settings): string[] => [
+  ...new Set(SECTIONS.flatMap((sec) => fieldImages(sec.fields, s[sec.id] as unknown as Record<string, unknown>))),
+];

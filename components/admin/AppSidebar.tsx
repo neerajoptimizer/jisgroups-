@@ -2,6 +2,7 @@
 
 import {
   BadgeCheck,
+  Briefcase,
   Building2,
   ChevronsUpDown,
   ExternalLink,
@@ -78,9 +79,9 @@ export function AppSidebar({ route, onSignOut }: { route: Route; onSignOut: () =
     if (isMobile) setOpenMobile(false);
   };
 
-  const item = (r: Route, label: string, Icon: LucideIcon) => (
+  const item = (r: Route, label: string, Icon: LucideIcon, active = same(r, route)) => (
     <SidebarMenuItem key={hashOf(r)}>
-      <SidebarMenuButton asChild isActive={same(r, route)} tooltip={label}>
+      <SidebarMenuButton asChild isActive={active} tooltip={label}>
         <a
           href={hashOf(r)}
           onClick={(e) => {
@@ -156,7 +157,10 @@ export function AppSidebar({ route, onSignOut }: { route: Route; onSignOut: () =
             <SidebarGroup>
               <SidebarGroupLabel>Website content</SidebarGroupLabel>
               <SidebarGroupContent>
-                <SidebarMenu>{sections(CONTENT)}</SidebarMenu>
+                <SidebarMenu>
+                  {item({ page: "services" }, "Service pages", Briefcase, route.page === "services" || route.page === "service")}
+                  {sections(CONTENT)}
+                </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
             <SidebarGroup>

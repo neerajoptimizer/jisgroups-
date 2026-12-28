@@ -10,6 +10,7 @@ import { WhatsAppFloat } from "@/components/WhatsApp";
 import { MobileActions } from "@/components/MobileActions";
 import { seoSettings, site, siteContact } from "@/lib/site";
 import { organizationSchema, websiteSchema } from "@/lib/seo";
+import { getServices } from "@/lib/services";
 import { AD_PARAM, AD_PARAMS_KEY, THANK_YOU_PATH } from "@/lib/track";
 
 // Every page is rendered when it is requested, from the content database, so a save in /admin is
@@ -101,7 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <JsonLd data={[organizationSchema(), websiteSchema()]} />
         <SiteContactProvider value={siteContact(site)}>
           <PublicOnly>
-            <Header />
+            <Header services={getServices().map(({ slug, name, shortName, summary, icon }) => ({ slug, name, shortName, summary, icon }))} />
           </PublicOnly>
           <main id="main" className="pb-16 lg:pb-0">
             {children}

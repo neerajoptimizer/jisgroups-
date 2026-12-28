@@ -1,5 +1,6 @@
 import { CtaBand, Faq, PageHero } from "@/components/sections";
-import { services } from "@/lib/services";
+import { sharedQuestions } from "@/lib/service-content";
+import { getServices } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
 export const generateMetadata = () => buildMetadata({
@@ -17,7 +18,7 @@ const general = [
 ];
 
 export default function FaqPage() {
-  const all = [...general, ...services.flatMap((s) => s.faqs)];
+  const all = [...general, ...getServices().flatMap(sharedQuestions)];
   return (
     <>
       <PageHero eyebrow="Help centre" title="Frequently Asked Questions" subtitle="Everything you need to know about working with JIS." crumbs={[{ name: "FAQs", path: "/faq" }]} />

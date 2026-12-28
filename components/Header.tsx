@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, Clock, Mail, MapPin, Menu, Phone, X } from "lucide-react";
 import { nav } from "@/lib/site-data";
-import { services, type Service } from "@/lib/services";
+import type { Service } from "@/lib/service-content";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
 import { ContactLink } from "./ContactLink";
@@ -15,8 +15,10 @@ import { useSiteContact } from "./SiteContact";
 import { WhatsAppIcon } from "./WhatsApp";
 
 type MenuKey = "services" | "industries" | "locations";
+/** Client components cannot read the content database, so the root layout passes the services in. */
+export type MenuService = Pick<Service, "slug" | "name" | "shortName" | "summary" | "icon">;
 
-function MegaMenu({ menu, onNavigate }: { menu: MenuKey; onNavigate: () => void }) {
+function MegaMenu({ menu, services, onNavigate }: { menu: MenuKey; services: MenuService[]; onNavigate: () => void }) {
   if (menu === "services") {
     return (
       <div className="grid w-[720px] grid-cols-2 gap-2 p-4">
@@ -84,13 +86,13 @@ function MegaMenu({ menu, onNavigate }: { menu: MenuKey; onNavigate: () => void 
 }
 
 /** Service pages (/services/<slug> and /services/<slug>/<city>) are landing pages with the quote form at the top. */
-function landingServiceFor(pathname: string) {
+function landingServiceFor(services: MenuService[], pathname: string) {
   const slug = /^\/services\/([^/]+)(?:\/[^/]+)?\/?$/.exec(pathname)?.[1];
   return slug ? services.find((s) => s.slug === slug) : undefined;
 }
 
 /** Compact header for service landing pages: brand, phone and a jump to the page's quote form, without the menus. */
-function LandingHeader({ service, scrolled }: { service: Service; scrolled: boolean }) {
+function LandingHeader({ service, scrolled }: { service: MenuService; scrolled: boolean }) {
   const site = useSiteContact();
   return (
     <header
@@ -130,7 +132,7 @@ function LandingHeader({ service, scrolled }: { service: Service; scrolled: bool
   );
 }
 
-export function Header() {
+export function Header({ services }: { services: MenuService[] }) {
   const site = useSiteContact();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -167,7 +169,7 @@ export function Header() {
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-  const landingService = landingServiceFor(pathname);
+  const landingService = landingServiceFor(services, pathname);
   if (landingService) return <LandingHeader service={landingService} scrolled={scrolled} />;
 
   return (
@@ -235,7 +237,7 @@ export function Header() {
                     {menu && openMenu === menu && (
                       <div className="absolute top-full left-1/2 z-50 -translate-x-1/2 pt-3">
                         <div className="overflow-hidden rounded-2xl border border-ink-100 bg-white shadow-2xl shadow-ink-900/10">
-                          <MegaMenu menu={menu} onNavigate={() => setOpenMenu(null)} />
+                          <MegaMenu menu={menu} services={services} onNavigate={() => setOpenMenu(null)} />
                         </div>
                       </div>
                     )}

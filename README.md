@@ -31,7 +31,7 @@ are disabled locally. Restart the command after changing server code or environm
 | `/industries`, `/industries/[industry]` | 7 industry pages |
 | `/locations`, `/locations/[city]` | 40 city hub pages across all regions |
 | `/blog`, `/blog/[slug]` | Guides for admin & facility managers |
-| `/admin` | Role-based dashboard for blog posts, site settings, shared content and private enquiries; requires the Node API |
+| `/admin` | Role-based dashboard for blog posts, service pages, site settings, shared content and private enquiries; requires the Node API |
 | `/privacy-policy`, `/terms`, 404 | Legal & error pages |
 
 ## SEO built in
@@ -39,6 +39,8 @@ are disabled locally. Restart the command after changing server code or environm
 - Per-page `<title>`, meta description, keywords, canonical URL, Open Graph & Twitter cards
 - JSON-LD: `Organization`/`LocalBusiness`, `WebSite`, `Service` (with `areaServed` city), `BreadcrumbList`, `FAQPage`, `BlogPosting`
 - `sitemap.xml` (all ~311 URLs), `robots.txt`, web manifest, favicons
+- Service pages: every built-in title has at most 60 characters and every description at most 160, no two pages share one,
+  and the dashboard checks titles, descriptions, headings, text length and questions while a page is edited (`lib/seo-checks.ts`)
 - Internal-linking mesh: mega-menus, footer "popular searches", nearby-city and other-service links on every local page
 - Fast (Largest Contentful Paint): pages render in about 10–30 ms from an in-memory copy of the content; images
   are resized and converted to AVIF/WebP (the logo goes from 119 KB to about 1 KB, the hero photo from 190 KB to
@@ -47,31 +49,39 @@ are disabled locally. Restart the command after changing server code or environm
 
 ## Editing content
 
-Site settings and blog posts live in the content database and are edited in `/admin`. Services, industries
-and locations are defined in code:
+Site settings, blog posts and changes to the service pages live in the content database and are edited in
+`/admin`. The list of services with their built-in text, the industries and the locations are defined in code:
 
 - `content/settings.json` — the initial business/contact details, SEO, social links, page title overrides, registrations, clients, gallery, testimonials, banners and homepage highlights. An empty content database is filled from it once; after that, edit them in `/admin`
 - `lib/site.ts` — reads the settings from the content database for the website and enquiry emails; navigation is defined in `lib/site-data.ts`
 - `lib/settings-schema.ts` — shared settings validation used by the admin forms and API
-- `lib/services.ts` — services, roles, benefits, process, FAQs; `cityPages: false` gives a service one page for all of India instead of a page per city
+- `lib/service-defaults.ts` — the services and the built-in text of their pages; `cityPages: false` gives a service one page for all of India instead of a page per city. What admins change under **Service pages** is stored in the database and wins over this text; `lib/services.ts` gives pages the result
+- `lib/service-content.ts` — the fields and limits of the service pages, used by the website, the admin forms and the API
 - `lib/industries.ts` — industries
 - `lib/locations.ts` — cities (add a city here → its city page + 6 service pages + sitemap entries are generated automatically)
 - `content/blog/*.md` — the initial blog articles (also copied into an empty content database once); new and edited posts are written in the `/admin` dashboard, and `lib/blog.ts` loads them from the database
-- `lib/local.ts` — templates for city-specific copy
+- `lib/local.ts` — built-in templates for city-specific copy
 
 ## Admin dashboard
 
 Sign in at `/admin` with an account configured on the Node API server. An **editor** can create, edit,
-publish and delete blog posts. An **admin** can also edit the shared site settings and content listed
+publish and delete blog posts. An **admin** can also edit the service pages and the shared site settings and content listed
 above, view recent content activity and manage the private enquiry inbox. Accounts and their roles are managed in the server environment,
 not in the dashboard; optional authenticator-app two-step sign-in is available.
+
+**Service pages** lists `/services`, every service and its city pages, with SEO suggestions for each. A page's editor has its
+text, photos, questions and Google listing, with a preview and SEO checks that follow the typing. A field shows the
+built-in text until it is changed; emptying it or **Restore original** brings that text back. A service's name, photo, roles,
+benefits and process are used on all pages about it. **All city pages at once** writes the text of its city pages with
+placeholders such as `{city}`, and a city page edited on its own keeps its own text. Google titles and descriptions are the
+same ones as under **Page titles**. Adding or removing a service is a code change.
 
 The Markdown post editor has a live preview that matches the website. Images can be uploaded, pasted
 or dropped into the editor; they are resized in the browser. **Save draft** stores a post without showing
 it publicly; **Publish** makes it public at once.
 
 Every save goes to the content database (SQLite) on the server, and the website reads it on each request:
-a saved post, setting or image is on the website with the next page view, with no build or deployment.
+a saved post, service page, setting or image is on the website with the next page view, with no build or deployment.
 Saves are validated, a conflicting edit is refused instead of overwriting a newer one, and each save keeps
 the version it replaced and appears under **Activity**. Uploaded images are stored in the database too. A
 post's web address is fixed after its first save.

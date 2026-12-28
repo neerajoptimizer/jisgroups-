@@ -1,7 +1,8 @@
 import { parsePost, SLUG_RE } from "../lib/blog-format";
 import { SETTINGS_PATH } from "../lib/settings-schema";
-import { StoreError, type AdminStore, type ListedPost, type Upload } from "./admin-store";
+import { inScope, StoreError, type AdminStore, type ListedPost, type Upload, type UploadScope } from "./admin-store";
 import { UPLOAD_PATH, versionId, type ContentDb, type ContentWrite } from "./content-db";
+import { getServicePage, listServicePages, saveServicePage } from "./service-pages";
 
 const MAX_IMAGES = 24;
 const MAX_IMAGE_BASE64 = 4_200_000; // ≈3 MB decoded
@@ -19,12 +20,13 @@ export function createDbContentStore(db: ContentDb, mode: AdminStore["mode"]): A
     if (path !== SETTINGS_PATH) throw new StoreError(400, "Only site settings can be read or saved here.");
   };
 
-  /** Stores new images. Re-sending an identical image is harmless; a different one under a used name is refused. */
-  function saveImages(tx: ContentWrite, images: Upload[], scope: "blog" | "settings", author: string) {
+  /** Stores new images and returns how many were new. Re-sending an identical image is harmless; a different one under a used name is refused. */
+  function saveImages(tx: ContentWrite, images: Upload[], scope: UploadScope, author: string) {
     if (images.length > MAX_IMAGES) throw new StoreError(400, `Attach at most ${MAX_IMAGES} new images per save.`);
     const seen = new Set<string>();
+    let added = 0;
     for (const image of images) {
-      if (!UPLOAD_PATH.test(image.path) || (scope === "blog" && !image.path.startsWith("/images/blog/")) || seen.has(image.path))
+      if (!UPLOAD_PATH.test(image.path) || !inScope(scope, image.path) || seen.has(image.path))
         throw new StoreError(400, "Invalid image upload path.");
       if (!image.base64 || image.base64.length > MAX_IMAGE_BASE64 || !/^[A-Za-z0-9+/]+=*$/.test(image.base64))
         throw new StoreError(400, "Invalid image upload.");
@@ -34,7 +36,9 @@ export function createDbContentStore(db: ContentDb, mode: AdminStore["mode"]): A
       if (existing?.sha === versionId(bytes)) continue;
       if (existing) throw new StoreError(409, "An image with this name was already uploaded. Add the image again and save.");
       tx.putUpload(image.path, bytes, author);
+      added++;
     }
+    return added;
   }
 
   return {
@@ -100,6 +104,12 @@ export function createDbContentStore(db: ContentDb, mode: AdminStore["mode"]): A
         return { sha };
       });
     },
+
+    listServicePages: async () => listServicePages(db),
+
+    getServicePage: async (path) => getServicePage(db, path),
+
+    saveServicePage: async ({ images, ...input }) => db.write((tx) => saveServicePage(tx, input, () => saveImages(tx, images, "services", input.user))),
 
     listActivity: async (limit = 30) => db.activity(Math.max(1, Math.min(limit, 500))),
   };

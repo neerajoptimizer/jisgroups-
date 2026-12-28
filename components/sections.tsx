@@ -13,7 +13,8 @@ import {
   Rocket,
 } from "lucide-react";
 import { getBanners, getClients, getStats, getSteps, getTestimonials, getWhyChoose, site } from "@/lib/site";
-import { cityServices, services, type Service } from "@/lib/services";
+import { getCityServices, getServices, type Service } from "@/lib/services";
+import { CTA_TEXT } from "@/lib/service-content";
 import { industries } from "@/lib/industries";
 import { breadcrumbSchema, faqSchema } from "@/lib/seo";
 import { EnquiryForm } from "./EnquiryForm";
@@ -188,8 +189,8 @@ export function ServiceCard({ s, href }: { s: Service; href?: string }) {
             </Link>
           </h3>
           <ul className="mt-4 flex-1 space-y-2.5">
-            {s.highlights.slice(0, 4).map((h) => (
-              <li key={h} className="flex gap-2.5 text-sm text-white/80">
+            {s.highlights.slice(0, 4).map((h, i) => (
+              <li key={i} className="flex gap-2.5 text-sm text-white/80">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
                 {h}
               </li>
@@ -208,7 +209,7 @@ export function ServiceCard({ s, href }: { s: Service; href?: string }) {
 export function ServicesGrid({ cityLink }: { cityLink?: string }) {
   return (
     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 sm:max-lg:[&>:last-child:nth-child(odd)]:col-span-2 lg:[&>:last-child:nth-child(3n+1)]:col-span-3">
-      {(cityLink ? cityServices : services).map((s) => (
+      {(cityLink ? getCityServices() : getServices()).map((s) => (
         <ServiceCard key={s.slug} s={s} href={cityLink ? `/services/${s.slug}/${cityLink}` : undefined} />
       ))}
     </div>
@@ -222,7 +223,7 @@ export function OtherServices({ current }: { current: string }) {
       <div className="container-x">
         <SectionHeading eyebrow="More services" title="Explore other JIS services" />
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {services.filter((s) => s.slug !== current).map((s) => (
+          {getServices().filter((s) => s.slug !== current).map((s) => (
             <Link key={s.slug} href={`/services/${s.slug}`} className="card flex flex-col items-start gap-3">
               <Icon name={s.icon} className="h-7 w-7 text-brand-600" />
               <span className="font-semibold text-ink-900">{s.name}</span>
@@ -313,7 +314,7 @@ export function HowItWorks() {
         <SectionHeading eyebrow="Process" title="How It Works" text="From first call to staff on site — a simple, transparent three-step process." />
         <ol className="mt-14 grid gap-6 md:grid-cols-3">
           {getSteps().map((s, i) => {
-            const I = icons[i];
+            const I = icons[i] ?? Rocket; // Settings allow more steps than there are icons.
             return (
               <li key={s.title} className="relative rounded-2xl bg-white p-8 shadow-sm">
                 <span className="absolute top-6 right-6 font-display text-6xl font-extrabold text-ink-100">{i + 1}</span>
@@ -433,7 +434,7 @@ export function Faq({ faqs, title = "Frequently Asked Questions" }: { faqs: { q:
         </div>
         <div className="space-y-3 lg:col-span-8">
           {faqs.map((f, i) => (
-            <details key={f.q} className="group rounded-2xl border border-ink-100 bg-white p-6 open:shadow-lg open:shadow-ink-900/5" open={i === 0}>
+            <details key={i} className="group rounded-2xl border border-ink-100 bg-white p-6 open:shadow-lg open:shadow-ink-900/5" open={i === 0}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-ink-900 [&::-webkit-details-marker]:hidden">
                 {f.q}
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 transition group-open:rotate-45">+</span>
@@ -447,7 +448,7 @@ export function Faq({ faqs, title = "Frequently Asked Questions" }: { faqs: { q:
   );
 }
 
-export function CtaBand({ title = "Get a Free Quote for Your Business", text }: { title?: string; text?: string }) {
+export function CtaBand({ title = "Get a Free Quote for Your Business", text = CTA_TEXT }: { title?: string; text?: string }) {
   return (
     <section className="relative isolate overflow-hidden bg-brand-600">
       <div className="absolute -top-24 -right-24 -z-10 h-96 w-96 rounded-full bg-brand-500 blur-3xl" />
@@ -455,9 +456,7 @@ export function CtaBand({ title = "Get a Free Quote for Your Business", text }: 
       <div className="container-x flex flex-col items-start justify-between gap-8 py-16 lg:flex-row lg:items-center">
         <div className="max-w-2xl">
           <h2 className="text-3xl font-extrabold text-white sm:text-4xl">{title}</h2>
-          <p className="mt-3 text-lg text-white/85">
-            {text ?? "Our business team will contact you within 24 hours with a tailored proposal. No placement fee. No compliance burden. Just reliable people."}
-          </p>
+          <p className="mt-3 text-lg text-white/85">{text}</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Link href="/get-a-quote" className="btn-dark">
@@ -475,8 +474,8 @@ export function CtaBand({ title = "Get a Free Quote for Your Business", text }: 
 export function TrustPoints({ items }: { items: string[] }) {
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
-      {items.map((h) => (
-        <li key={h} className="flex items-start gap-3 rounded-xl bg-ink-50 p-4 text-sm font-medium text-ink-900">
+      {items.map((h, i) => (
+        <li key={i} className="flex items-start gap-3 rounded-xl bg-ink-50 p-4 text-sm font-medium text-ink-900">
           <BadgeCheck className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
           {h}
         </li>

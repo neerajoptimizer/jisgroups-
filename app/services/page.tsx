@@ -1,23 +1,20 @@
 import Link from "@/components/PageLink";
 import { ArrowRight } from "lucide-react";
 import { CtaBand, HowItWorks, PageHero, SectionHeading, ServicesGrid, WhyChoose } from "@/components/sections";
-import { services } from "@/lib/services";
+import { listingSeo } from "@/lib/service-defaults";
+import { getServices, getServicesListing } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
-export const generateMetadata = () => buildMetadata({
-  title: "Our Services — Security, Housekeeping, Facility Management & Manpower Outsourcing",
-  description:
-    "Explore JIS services: security guard services, housekeeping, integrated facility management, manpower outsourcing, lift operators, admin support staff and payroll across India.",
-  path: "/services",
-});
+export const generateMetadata = () => buildMetadata({ ...listingSeo, path: "/services" });
 
 export default function ServicesPage() {
+  const text = getServicesListing();
   return (
     <>
       <PageHero
-        eyebrow="What we do"
-        title="Facility & Workforce Services Under One Roof"
-        subtitle="From security to maintenance, JIS provides complete facility outsourcing solutions — verified people, supervised daily, billed transparently."
+        eyebrow={text.heroEyebrow}
+        title={text.heroTitle}
+        subtitle={text.heroSubtitle}
         crumbs={[{ name: "Services", path: "/services" }]}
       />
       <section className="section">
@@ -28,7 +25,7 @@ export default function ServicesPage() {
 
       <section className="section bg-ink-50">
         <div className="container-x">
-          <SectionHeading eyebrow="At a glance" title="What's Included in Each Service" />
+          <SectionHeading eyebrow="At a glance" title={text.tableTitle} />
           <div className="mt-12 overflow-x-auto rounded-2xl border border-ink-100 bg-white">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="bg-ink-900 text-white">
@@ -40,7 +37,7 @@ export default function ServicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-100">
-                {services.map((s) => (
+                {getServices().map((s) => (
                   <tr key={s.slug} className="align-top">
                     <th scope="row" className="p-4 font-semibold text-ink-900">{s.name}</th>
                     <td className="p-4 text-ink-500">{s.roles.slice(0, 4).map((r) => r.title).join(", ")}</td>
@@ -60,7 +57,7 @@ export default function ServicesPage() {
 
       <WhyChoose />
       <HowItWorks />
-      <CtaBand />
+      <CtaBand title={text.finalTitle} text={text.finalText} />
     </>
   );
 }

@@ -12,6 +12,7 @@ import { hashPassword } from "../../build/node/server/admin-auth.js";
 import { ContentDb } from "../../build/node/server/content-db.js";
 import { createDbContentStore } from "../../build/node/server/db-content-store.js";
 import { parsePost } from "../../build/node/lib/blog-format.js";
+import { buildCatalog, catalogService } from "../../build/node/lib/service-catalog.js";
 
 const fixture = await mkdtemp(join(tmpdir(), "jis-content-db-"));
 const root = join(fixture, "site");
@@ -322,6 +323,74 @@ try {
   reopen();
   assert.deepEqual((await expect("/activity", { cookie: owner })).activity, finalActivity);
   assert.deepEqual((await expect("/posts", { cookie: writer })).posts.map((p) => p.slug), ["seeded-post"]);
+
+  // ---- Service pages ----
+  // Without titles written by an admin, the built-in text passes the SEO checks (a page may only want more questions).
+  const { pages: listed } = await expect("/service-pages", { cookie: owner });
+  assert.deepEqual(listed.flatMap((p) => p.suggestions.filter((s) => !s.startsWith("Add questions")).map((s) => `${p.path}: ${s}`)), []);
+  const servicePath = "/services/housekeeping-services";
+  const pageSave = (from, content, extra = {}) => ({ cookie: owner, body: { path: servicePath, content, seo: from.seo, baseSha: from.sha, ...extra } });
+  const serviceIn = (database) => catalogService(buildCatalog(database.pages()), "housekeeping-services");
+  const openedPage = await expect(`/service-page?path=${servicePath}`, { cookie: owner });
+  const website = new ContentDb(dbFile, join(root, "content"));
+  const websiteVersion = website.version();
+  const firstPage = await expect("/service-page", pageSave(openedPage, { summary: "First summary." }));
+  assert.notEqual(website.version(), websiteVersion);
+  assert.equal(serviceIn(website).summary, "First summary.", "The website's connection has the new text at once");
+  assert.equal(serviceIn(website).name, "Housekeeping Services", "Fields that were not changed keep the built-in text");
+  // Two administrators starting from the same version must not silently overwrite each other.
+  const pageRace = await Promise.all(["Second summary.", "Other summary."].map((summary) => request("/service-page", pageSave(firstPage, { summary }))));
+  assert.deepEqual(pageRace.map((r) => r.status).sort(), [200, 409]);
+  const winner = await pageRace.find((r) => r.status === 200).json();
+  assert.equal(serviceIn(website).summary, winner.content.summary);
+  website.close();
+
+  // A failure inside the save rolls back the text, the Google title, the image and the log entry together.
+  const beforeFailure = { page: db.pages(), settings: db.settings().sha, activity: db.activity(50), revisions: count("SELECT count(*) AS n FROM page_revisions") };
+  db.sqlite.exec("CREATE TEMP TRIGGER fail_page_log BEFORE INSERT ON activity WHEN NEW.message LIKE 'services:%' BEGIN SELECT RAISE(ABORT, 'injected failure'); END");
+  console.error = () => {};
+  try {
+    const photo = "/images/services/rollback.png";
+    await expect("/service-page", pageSave(winner, { summary: "Not kept.", image: photo }, { seo: { title: "Not kept", description: "" }, images: [{ path: photo, data: png.toString("base64") }] }), 503);
+    assert.equal(db.upload(photo), null);
+  } finally {
+    console.error = originalError;
+    db.sqlite.exec("DROP TRIGGER fail_page_log");
+  }
+  assert.deepEqual({ page: db.pages(), settings: db.settings().sha, activity: db.activity(50), revisions: count("SELECT count(*) AS n FROM page_revisions") }, beforeFailure);
+
+  // Every version is kept, and a restart reads back what was saved.
+  await expect("/service-page", pageSave(winner, {}));
+  assert.deepEqual(
+    db.sqlite.prepare("SELECT text FROM page_revisions WHERE path = ? ORDER BY id").all(servicePath).map((r) => JSON.parse(r.text)),
+    [{ summary: "First summary." }, { summary: winner.content.summary }, {}],
+  );
+  reopen();
+  const restored = await expect(`/service-page?path=${servicePath}`, { cookie: owner });
+  assert.deepEqual(restored.content, openedPage.content, "Without changes the page has its built-in text again");
+
+  // Text damaged outside the dashboard never takes a page down: what is not valid keeps the built-in text.
+  console.error = () => {};
+  try {
+    const damage = db.sqlite.prepare("UPDATE pages SET text = ? WHERE path = ?");
+    damage.run(JSON.stringify({ summary: 5, name: "", faqs: [{ q: "No answer" }], finalTitle: "Still valid" }), servicePath);
+    const { summary, name, faqs, finalTitle } = serviceIn(db);
+    assert.deepEqual({ summary, name, faqs }, { summary: openedPage.content.summary, name: openedPage.content.name, faqs: openedPage.content.faqs });
+    assert.equal(finalTitle, "Still valid");
+    damage.run("{ not json", servicePath);
+    assert.equal(serviceIn(db).summary, openedPage.content.summary);
+    await expect("/service-pages", { cookie: owner });
+  } finally {
+    console.error = originalError;
+  }
+
+  // A database from before service pages could be edited gets their tables, at the version that release can still open.
+  db.sqlite.exec("DROP TABLE pages; DROP TABLE page_revisions");
+  reopen();
+  assert.deepEqual(db.pages(), []);
+  assert.equal(db.sqlite.prepare("PRAGMA user_version").get().user_version, 1);
+  await expect("/service-page", pageSave(await expect(`/service-page?path=${servicePath}`, { cookie: owner }), { summary: "Saved after the update." }));
+  assert.equal(serviceIn(db).summary, "Saved after the update.");
   db.close();
   db = undefined;
 
@@ -351,7 +420,7 @@ try {
   assert.notEqual((await api.call("/settings", owner)).settings.business.tagline, "Saved through the isolated Node API");
   await stopApi(api.child);
 
-  console.log("Content database checks passed: seeding (once, validated), roles, settings/posts/images, version history, activity, no-op saves, rollback, conflicts, upload names, a second connection, restarts, unsafe input, development and production API storage. Only temporary files and loopback APIs used.");
+  console.log("Content database checks passed: seeding (once, validated), roles, settings/posts/service pages/images, SEO checks of the built-in text, version history, activity, no-op saves, rollback, conflicts, upload names, a second connection, restarts, unsafe input, development and production API storage. Only temporary files and loopback APIs used.");
 } finally {
   globalThis.fetch = originalFetch;
   db?.close();

@@ -27,7 +27,7 @@ City-specific pages and other service pages retain their existing content and sh
 
 | Area | Implementation |
 | --- | --- |
-| Homepage and service content | `app/page.tsx`, `components/ServiceDetail.tsx` and existing shared sections; `lib/landing-pages.ts` supplies service copy, FAQs and photos |
+| Homepage and service content | `app/page.tsx`, `components/ServiceDetail.tsx` and existing shared sections; `lib/service-defaults.ts` supplies the built-in service copy, FAQs and photos (admins can change them under Service pages) |
 | Six-field enquiries | Optional business mode in `components/EnquiryForm.tsx`: company, name, phone, work email, city and staff count; service supplied automatically |
 | Delivery and validation | `functions/api/enquiry.ts`, `server/mail.ts` and `hosting/php/api/enquiry.php` retain all six fields; Node uses the shared handler; honeypot, origin checks and rate limits remain |
 | Mobile contact bar | Original styling in `components/MobileActions.tsx`; Free Quote targets the inline form on these four routes, using `lib/landing-routes.ts` |
