@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, ExternalLink, Loader2, RefreshCw, Save, Undo2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { checkSection, SECTIONS, sectionById, settingsImages, type ImageField, type Problem, type Section, type SectionId, type Settings } from "@/lib/settings-schema";
-import { ApiError, encodeImages, prepareImage, type PendingImage, type SettingsFile, type StorageMode } from "./client";
+import { checkSection, SECTIONS, sectionById, settingsImages, type FieldProblem, type Section, type SectionId, type Settings } from "@/lib/settings-schema";
+import { ApiError, type SettingsFile, type StorageMode } from "./client";
 import { useAdmin, useUnsavedChanges } from "./context";
-import { FieldControl, fieldDomId, PageHeader, UploadContext } from "./fields";
+import { FieldControl, PageHeader, revealField, UploadContext, useUploads } from "./fields";
 import { Spinner } from "./AdminApp";
 
 /** Where each section shows up on the website, for a quick check after saving. */
@@ -58,11 +58,11 @@ export function SettingsEditor({ sectionId }: { sectionId: SectionId }) {
   );
 }
 
-export function LoadError({ message, retry }: { message: string; retry: () => void }) {
+export function LoadError({ title = "Could not load the settings", message, retry }: { title?: string; message: string; retry: () => void }) {
   return (
     <Alert variant="destructive" className="mx-auto mt-10 max-w-xl">
       <CircleAlert />
-      <AlertTitle>Could not load the settings</AlertTitle>
+      <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <p>{message}</p>
         <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
@@ -73,29 +73,16 @@ export function LoadError({ message, retry }: { message: string; retry: () => vo
   );
 }
 
-/** Scrolls to the field a problem points at (or its nearest parent). */
-export function revealProblem(problem: Problem) {
-  for (let n = problem.path.length; n >= 0; n--) {
-    const el = document.getElementById(fieldDomId(problem.path.slice(0, n)));
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      (el.matches("input, textarea") ? el : el.querySelector<HTMLElement>("input, textarea, button"))?.focus({ preventScroll: true });
-      return;
-    }
-  }
-}
-
 function SectionForm({ section, file }: { section: Section; file: SettingsFile }) {
   const { settings, sessionExpired, navigate, storage } = useAdmin();
   const initial = file.settings[section.id] as unknown as Record<string, unknown>;
   const [draft, setDraft] = useState<Record<string, unknown>>(initial);
   const [saved, setSaved] = useState(() => JSON.stringify(initial));
-  const [problem, setProblem] = useState<Problem | null>(file.problem?.section === section.id ? file.problem : null);
+  const [problem, setProblem] = useState<FieldProblem | null>(file.problem?.section === section.id ? file.problem : null);
   const [error, setError] = useState<{ message: string; conflict?: boolean; elsewhere?: SectionId } | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const pending = useRef(new Map<string, PendingImage>());
+  const uploads = useUploads((message) => setError(message ? { message } : null));
   const reloadRequested = useRef(false);
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -114,45 +101,23 @@ function SectionForm({ section, file }: { section: Section; file: SettingsFile }
     }
   }, [file, section.id]);
 
-  const uploader = useMemo(
-    () => ({
-      busy: uploading,
-      upload: async (f: File, field: ImageField, name: string) => {
-        setUploading(true);
-        setError(null);
-        try {
-          const img = await prepareImage(f, { dir: field.dir, name, maxWidth: field.width });
-          pending.current.set(img.path, img);
-          return img.path;
-        } catch (e) {
-          setError({ message: e instanceof Error ? e.message : "This image could not be added." });
-          return null;
-        } finally {
-          setUploading(false);
-        }
-      },
-    }),
-    [uploading],
-  );
-
   async function save() {
-    if (busy || uploading) return;
+    if (busy || uploads.busy) return;
     setError(null);
     setNotice("");
     const checked = checkSection(section, draft);
     if ("problem" in checked) {
       setProblem(checked.problem);
-      revealProblem(checked.problem);
+      revealField(checked.problem.path);
       return;
     }
     setProblem(null);
     const next = { ...settings.file!.settings, [section.id]: checked.value } as Settings;
     setBusy(true);
     try {
-      const used = new Set(settingsImages(next));
-      const images = await encodeImages(pending.current, (p) => used.has(p));
+      const images = await uploads.encode(settingsImages(next));
       const r = await settings.save(next, images);
-      images.forEach((i) => pending.current.delete(i.path));
+      uploads.stored(images);
       const value = r.settings[section.id] as unknown as Record<string, unknown>;
       setDraft(value);
       setSaved(JSON.stringify(value));
@@ -161,10 +126,10 @@ function SectionForm({ section, file }: { section: Section; file: SettingsFile }
       if (e instanceof ApiError && e.status === 401) {
         sessionExpired();
         setError({ message: "Your session ended. Sign in again, then save once more — your changes are still here." });
-      } else if (e instanceof ApiError && e.problem) {
+      } else if (e instanceof ApiError && e.problem?.section) {
         if (e.problem.section === section.id) {
           setProblem(e.problem);
-          revealProblem(e.problem);
+          revealField(e.problem.path);
         }
         setError({ message: e.message, elsewhere: e.problem.section !== section.id ? e.problem.section : undefined });
       } else {
@@ -184,7 +149,7 @@ function SectionForm({ section, file }: { section: Section; file: SettingsFile }
 
   const onSite = ON_SITE[section.id];
   return (
-    <UploadContext.Provider value={uploader}>
+    <UploadContext.Provider value={uploads.uploader}>
       <PageHeader
         title={section.title}
         description={section.description}
@@ -203,7 +168,7 @@ function SectionForm({ section, file }: { section: Section; file: SettingsFile }
                 <Undo2 /> Discard
               </Button>
             )}
-            <Button size="sm" onClick={save} disabled={busy || uploading || !dirty}>
+            <Button size="sm" onClick={save} disabled={busy || uploads.busy || !dirty}>
               {busy ? <Loader2 className="animate-spin" /> : <Save />} {storage === "local" ? "Save locally" : "Save & publish"}
             </Button>
           </>

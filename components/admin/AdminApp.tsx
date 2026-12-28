@@ -19,6 +19,8 @@ import { Dashboard } from "./Dashboard";
 import { Login, type AdminSession } from "./Login";
 import { PageSeoEditor } from "./PageSeoEditor";
 import { PostList } from "./PostList";
+import { ServicePageEditor } from "./ServicePageEditor";
+import { ServicePages } from "./ServicePages";
 import { SettingsEditor } from "./SettingsEditor";
 import { stopLeadAlerts } from "./LeadAlerts";
 import { EnquiriesPage } from "./EnquiriesPage";
@@ -228,6 +230,12 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
     case "settings":
       page = route.section === "pages" ? <PageSeoEditor key={pageKey} /> : <SettingsEditor key={pageKey} sectionId={route.section} />;
       break;
+    case "services":
+      page = <ServicePages key={pageKey} />;
+      break;
+    case "service":
+      page = <ServicePageEditor key={pageKey} path={route.path} />;
+      break;
     case "activity":
       page = <ActivityPage key={pageKey} />;
       break;
@@ -298,6 +306,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
 }
 
 function Crumbs({ route }: { route: Route }) {
+  const { navigate, pages } = useAdmin();
   const parts: { label: string; to?: Route }[] = [{ label: "Dashboard", to: { page: "dashboard" } }];
   if (route.page === "posts" || route.page === "post") parts.push({ label: "Blog posts", to: { page: "posts" } });
   if (route.page === "post") parts.push({ label: route.slug ? "Edit post" : "New post" });
@@ -305,21 +314,29 @@ function Crumbs({ route }: { route: Route }) {
     const s = sectionById(route.section)!;
     parts.push({ label: s.group === "content" ? "Website content" : "Settings" }, { label: s.title });
   }
+  if (route.page === "services" || route.page === "service") parts.push({ label: "Service pages", to: { page: "services" } });
+  if (route.page === "service") {
+    const name = (path: string) => pages.find((p) => p.path === path)?.name ?? path;
+    const service = route.path.split("/").slice(0, 3).join("/");
+    if (service !== route.path) parts.push({ label: name(service), to: { page: "service", path: service } });
+    parts.push({ label: name(route.path) });
+  }
   if (route.page === "activity") parts.push({ label: "Activity log" });
   if (route.page === "enquiries") {
     parts.push({ label: "Enquiries", to: { page: "enquiries" } });
     if (route.id) parts.push({ label: "Enquiry details" });
   }
-  const { navigate } = useAdmin();
+  // Small screens show the open page only, medium ones also the page above it when the trail is long.
+  const hidden = (i: number) => (i === parts.length - 1 ? "" : parts.length > 3 && i < parts.length - 2 ? "max-lg:hidden" : "max-md:hidden");
   return (
     <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap">
         {parts.map((p, i) => {
           const last = i === parts.length - 1;
           return (
-            <span key={i} className={`contents ${!last ? "max-md:hidden" : ""}`}>
-              {i > 0 && <BreadcrumbSeparator className="max-md:hidden" />}
-              <BreadcrumbItem className="min-w-0">
+            <span key={i} className={`contents ${hidden(i)}`}>
+              {i > 0 && <BreadcrumbSeparator className={hidden(i - 1)} />}
+              <BreadcrumbItem className={last ? "min-w-0" : "shrink-0 whitespace-nowrap"}>
                 {last || !p.to ? (
                   <BreadcrumbPage className="truncate">{p.label}</BreadcrumbPage>
                 ) : (

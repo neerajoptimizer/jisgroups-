@@ -196,6 +196,7 @@ try {
   settings.contact.whatsapp = "+91 99999 01234";
   settings.business.tagline = "Saved in the web test and shown at once";
   settings.pages.items = [{ path: "/about", title: "About JIS Group, from the web test", description: "" }];
+  settings.highlights.steps = [1, 2, 3, 4, 5, 6].map((n) => ({ title: `Step ${n} from the web test`, text: "More steps than the design has icons." }));
   const savedAt = Date.now();
   await admin("/settings", { settings, baseSha: current.sha });
   const contact = await get(web.base, "/contact");
@@ -206,6 +207,8 @@ try {
   assert.ok((await get(web.base, "/")).html.includes("+91 99999 01234"), "and in the header of every page");
   assert.equal(JSON.parse((await get(web.base, "/manifest.webmanifest")).html).description, "Saved in the web test and shown at once");
   assert.match((await get(web.base, "/about")).html, /<title>About JIS Group, from the web test \| JIS Group<\/title>/, "A page title edit is live at once");
+
+  for (const path of ["/", "/services"]) assert.ok((await get(web.base, path)).html.includes("Step 6 from the web test"), `${path} shows every step the settings allow`);
 
   // ---- A post with an uploaded image: live, listed, in the sitemap, image served and optimised ----
   const cover = await readFile(join(standalone, "public/images/gallery/jis-team.jpg"));
@@ -246,6 +249,53 @@ try {
   await get(web.base, `/blog/${post.slug}`, 404);
   assert.ok(!(await get(web.base, "/sitemap.xml")).html.includes(`/blog/${post.slug}<`), "A deleted post leaves the sitemap");
 
+  // ---- A service page save: on the page, in the menu and on every page about the service at once ----
+  const service = "/services/security-guard-services";
+  const tag = (html, name) => html.match(new RegExp(`<${name}[^>]*>(.*?)</${name}>`, "s"))?.[1].replace(/<!-- -->/g, "");
+  const sitemapEntry = async (path) => (await get(web.base, "/sitemap.xml")).html.split("<url>").find((entry) => entry.includes(`${path}</loc>`));
+  const builtInPage = await get(web.base, service);
+  assert.equal(tag(builtInPage.html, "title"), "Security Guard Services in India | JIS Group");
+  assert.ok(!(await sitemapEntry(service)).includes("<lastmod>"), "The sitemap names no date for text that was never edited");
+  const openedPage = await (await admin(`/service-page?path=${service}`)).json();
+  const photo = "/images/services/web-smoke-guards.jpg";
+  const question = { q: "Is this question from the web test?", a: "Yes, saved in the dashboard and shown at once." };
+  const shared = { q: "Is this one on the FAQs page and city pages?", a: "Yes, from the service's second list." };
+  const content = {
+    name: "Security Guards from the Web Test",
+    summary: "A summary from the web test.",
+    image: photo,
+    heroTitle: "A heading from the web test",
+    faqs: [question],
+    sharedFaqs: [shared],
+    cityHeroTitle: "Web test guards in {city}",
+  };
+  const savedPage = await (
+    await admin("/service-page", { path: service, content, seo: { title: "Guards from the web test | JIS Group", description: "A description from the web test." }, baseSha: openedPage.sha, images: [{ path: photo, data: cover.toString("base64") }] })
+  ).json();
+  const servicePage = await get(web.base, service);
+  assert.equal(tag(servicePage.html, "title"), "Guards from the web test | JIS Group", "The business name is in the title once");
+  assert.ok(servicePage.html.includes('<meta name="description" content="A description from the web test."/>'));
+  assert.equal(tag(servicePage.html, "h1"), content.heroTitle);
+  assert.ok(servicePage.html.includes(`"name":${JSON.stringify(question.q)}`), "The question is in the FAQ data for search engines");
+  assert.match(servicePage.html, new RegExp(`<meta property="og:image" content="[^"]*${photo}"`), "Link previews show the new photo");
+  assert.equal((await get(web.base, photo)).response.headers.get("content-type"), "image/jpeg");
+  for (const path of ["/", "/services", "/contact"]) {
+    const { html } = await get(web.base, path);
+    assert.ok(html.includes(content.name) && !html.includes(">Security Guard Services<"), `${path} has the new name in its menu`);
+  }
+  assert.ok((await get(web.base, "/services")).html.includes(content.summary), "/services has the new summary");
+  assert.ok((await get(web.base, "/faq")).html.includes(shared.q), "/faq has the question shared by all pages about the service");
+  const cityPage = await get(web.base, `${service}/noida`);
+  assert.equal(tag(cityPage.html, "h1"), "Web test guards in Noida");
+  assert.equal(tag(cityPage.html, "title"), `${content.name} in Noida | JIS Group`);
+  assert.ok(cityPage.html.includes(shared.q));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const path of [service, `${service}/noida`]) assert.ok((await sitemapEntry(path)).includes(`<lastmod>${today}`), `The sitemap has the date of the change of ${path}`);
+  assert.ok(!(await sitemapEntry("/services/housekeeping-services")).includes("<lastmod>"));
+  await admin("/service-page", { path: service, content: {}, seo: { title: "", description: "" }, baseSha: savedPage.sha });
+  const restoredPage = await get(web.base, service);
+  for (const name of ["title", "main"]) assert.equal(tag(restoredPage.html, name), tag(builtInPage.html, name), "Without the changes the page is as it was");
+
   // ---- The admin dashboard page is served and kept out of search ----
   const dashboard = await get(web.base, "/admin");
   assert.match(dashboard.html, /<meta name="robots" content="noindex, nofollow/);
@@ -256,11 +306,12 @@ try {
   assert.equal((await get(fallback.base, "/healthz", 503)).response.headers.get("cache-control"), "no-store");
   assert.ok((await get(fallback.base, "/contact")).html.includes(escapeHtml(seedSettings.contact.phone)), "Without the database, pages show this release's content/");
   await get(fallback.base, "/blog");
+  assert.equal(tag((await get(fallback.base, service)).html, "h1"), tag(builtInPage.html, "h1"), "and the service pages their built-in text");
   await get(fallback.base, "/images/blog/web-smoke-cover.jpg", 503);
   await stop(fallback.child);
 
   await Promise.all([stop(web.child), stop(api.child)]);
-  console.log(`Website checks passed: the Next.js server and the API on one content database, saves live with the next request (${liveIn} ms), page titles, posts, drafts, deletes, the sitemap, uploaded images (served, cached, optimised to AVIF), full server-rendered 404 pages, hero preload and idle Tag Manager, and pages kept up without the database. Temporary files and loopback servers only.`);
+  console.log(`Website checks passed: the Next.js server and the API on one content database, saves live with the next request (${liveIn} ms), page titles, service and city pages, posts, drafts, deletes, the sitemap, uploaded images (served, cached, optimised to AVIF), full server-rendered 404 pages, hero preload and idle Tag Manager, and pages kept up without the database. Temporary files and loopback servers only.`);
 } finally {
   await Promise.all([...children].map(stop));
   // The only recursive removal is the exact generated fixture directly inside the OS temp folder.

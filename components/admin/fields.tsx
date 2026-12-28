@@ -1,20 +1,32 @@
 "use client";
 
-import { createContext, useContext, useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Images, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import { createContext, useContext, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, ImagePlus, Images, Loader2, Plus, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { DAY_NAMES, DAYS, type Field, type ImageField, type ListField, type Problem, type StringsField, type TextField } from "@/lib/settings-schema";
-import { imageSrc, pickImage } from "./client";
+import { DAY_NAMES, DAYS, type Field, type FieldProblem, type ImageField, type LinesField, type ListField, type StringsField, type TextField } from "@/lib/settings-schema";
+import { altFromFile, encodeImages, imageSrc, pickImage, prepareImage, type PendingImage } from "./client";
 import { useAdmin } from "./context";
 
 export type Path = (string | number)[];
 const samePath = (a: Path, b: Path) => a.length === b.length && a.every((x, i) => String(x) === String(b[i]));
 /** DOM id for a field, so a failed save can scroll to it. */
 export const fieldDomId = (path: Path) => `field-${path.join("-")}`;
+
+/** Scrolls to a field (or its nearest parent) and puts the cursor in it. */
+export function revealField(path: Path) {
+  for (let n = path.length; n >= 0; n--) {
+    const el = document.getElementById(fieldDomId(path.slice(0, n)));
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      (el.matches("input, textarea") ? el : el.querySelector<HTMLElement>("input, textarea, button"))?.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Page header with the page's actions (sticky under the top bar)
@@ -24,7 +36,7 @@ export function PageHeader({ title, description, actions, status }: { title: str
   return (
     <div className="sticky top-14 z-20 -mx-3 -mt-4 mb-4 border-b bg-background/95 px-3 py-2 sm:-mx-4 sm:mt-0 sm:mb-6 sm:px-4 sm:py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-36">
+        <div className="min-w-0 flex-1 basis-36 sm:basis-64">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-heading text-lg font-bold tracking-tight sm:text-xl">{title}</h1>
             {status}
@@ -52,13 +64,13 @@ export function SeoCounter({ length, range: [min, max] }: { length: number; rang
   );
 }
 
-/** How a page may look in Google results. */
+/** How a page may look in Google results: on a computer, or where there is less room as on a phone, with more lines. */
 export function SerpPreview({ url, title, description }: { url: string; title: string; description: string }) {
   const { siteUrl, settings } = useAdmin();
   const u = new URL(url, siteUrl);
   const crumbs = [u.host, ...u.pathname.split("/").filter(Boolean)].join(" › ");
   return (
-    <div className="rounded-lg border bg-white p-4 font-[arial,sans-serif]" aria-label="Google search result preview">
+    <div className="@container rounded-lg border bg-white p-4 font-[arial,sans-serif]" aria-label="Google search result preview">
       <div className="flex items-center gap-3">
         <span className="flex size-7 items-center justify-center rounded-full border bg-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -69,8 +81,8 @@ export function SerpPreview({ url, title, description }: { url: string; title: s
           <span className="block truncate text-xs text-[#4d5156]">{crumbs}</span>
         </span>
       </div>
-      <p className="mt-2 line-clamp-1 max-w-[600px] text-xl leading-snug text-[#1a0dab]">{title || "Page title"}</p>
-      <p className="mt-1 line-clamp-2 max-w-[600px] text-sm leading-relaxed text-[#4d5156]">{description || "The page description appears here."}</p>
+      <p className="mt-2 line-clamp-2 max-w-[600px] text-xl leading-snug text-[#1a0dab] @xl:line-clamp-1">{title || "Page title"}</p>
+      <p className="mt-1 line-clamp-3 max-w-[600px] text-sm leading-relaxed text-[#4d5156] @xl:line-clamp-2">{description || "The page description appears here."}</p>
     </div>
   );
 }
@@ -82,6 +94,42 @@ export function SerpPreview({ url, title, description }: { url: string; title: s
 type Uploader = { upload: (file: File, field: ImageField, name: string) => Promise<string | null>; busy: boolean };
 export const UploadContext = createContext<Uploader | null>(null);
 
+/** The new images of a form. They are shown from the browser until a save stores them. */
+export function useUploads(onError: (message: string) => void) {
+  const pending = useRef(new Map<string, PendingImage>());
+  const [busy, setBusy] = useState(false);
+  const report = useRef(onError);
+  report.current = onError;
+  const uploader = useMemo(
+    () => ({
+      busy,
+      upload: async (file: File, field: ImageField, name: string) => {
+        setBusy(true);
+        report.current("");
+        try {
+          const image = await prepareImage(file, { dir: field.dir, name, maxWidth: field.width });
+          pending.current.set(image.path, image);
+          return image.path;
+        } catch (e) {
+          report.current(e instanceof Error ? e.message : "This image could not be added.");
+          return null;
+        } finally {
+          setBusy(false);
+        }
+      },
+    }),
+    [busy],
+  );
+  return {
+    uploader,
+    busy,
+    /** What a save has to send: the new images among the ones it uses. */
+    encode: (used: string[]) => encodeImages(pending.current, (path) => used.includes(path)),
+    /** Call after the save. */
+    stored: (images: { path: string }[]) => images.forEach((image) => pending.current.delete(image.path)),
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Fields
 // ---------------------------------------------------------------------------------------------
@@ -91,12 +139,37 @@ type ControlProps<F extends Field = Field> = {
   value: unknown;
   onChange: (v: unknown) => void;
   path: Path;
-  problem: Problem | null;
+  problem: FieldProblem | null;
   /** For uploads: a name for the file, e.g. the client's name. */
   nameHint?: string;
+  /** What the website shows while the field is not changed. An empty text field shows it, and a changed field can go back to it. */
+  original?: unknown;
+  /** Length for the search result counter, when it is not the length of the value. */
+  seoLength?: number;
 };
 
-function errorFor(problem: Problem | null, path: Path) {
+/** The action that brings back the original text, for a field that differs from it. */
+function restoreAction({ field, value, original, onChange }: ControlProps) {
+  if (original === undefined || value === "" || JSON.stringify(value) === JSON.stringify(original)) return null;
+  const text = typeof original === "string" && field.type !== "image";
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="xs"
+      className="h-auto p-0 text-muted-foreground hover:text-foreground"
+      onClick={() => {
+        // Lists can hold a lot of work; a line of text is quickly typed again.
+        if (Array.isArray(original) && !confirm(`Replace “${field.label}” with the original text?`)) return;
+        onChange(text ? "" : original);
+      }}
+    >
+      <RotateCcw /> Restore original
+    </Button>
+  );
+}
+
+function errorFor(problem: FieldProblem | null, path: Path) {
   if (!problem) return "";
   // A problem inside a strings list (e.g. one bad email) belongs to the list field.
   return samePath(problem.path, path) || (problem.path.length === path.length + 1 && samePath(problem.path.slice(0, -1), path) && typeof problem.path.at(-1) === "number")
@@ -112,6 +185,8 @@ export function FieldControl(props: ControlProps) {
   switch (field.type) {
     case "list":
       return <ListControl {...(props as ControlProps<ListField>)} />;
+    case "lines":
+      return <LinesControl {...(props as ControlProps<LinesField>)} />;
     case "strings":
       control = <StringsControl {...(props as ControlProps<StringsField>)} id={id} invalid={!!error} />;
       break;
@@ -159,15 +234,21 @@ export function FieldControl(props: ControlProps) {
     default:
       control = <TextControl {...(props as ControlProps<TextField>)} id={id} invalid={!!error} />;
   }
-  const counter = field.type !== "image" && "seo" in field && field.seo ? <SeoCounter length={String(props.value ?? "").length} range={field.seo} /> : null;
+  const counter = field.type !== "image" && "seo" in field && field.seo ? <SeoCounter length={props.seoLength ?? String(props.value ?? "").length} range={field.seo} /> : null;
+  const restore = restoreAction(props);
   return (
     <div className={`grid content-start gap-2 ${field.half ? "" : "sm:col-span-2"}`}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className={`flex flex-wrap justify-between gap-x-3 gap-y-1 ${props.original === undefined ? "items-baseline" : "min-h-5 items-center"}`}>
         <Label htmlFor={field.type === "days" ? undefined : id}>
           {field.label}
-          {field.optional && <span className="font-normal text-muted-foreground"> (optional)</span>}
+          {field.optional && !props.original && <span className="font-normal text-muted-foreground"> (optional)</span>}
         </Label>
-        {counter}
+        {(counter || restore) && (
+          <span className="flex flex-wrap items-baseline gap-x-3">
+            {restore}
+            {counter}
+          </span>
+        )}
       </div>
       {control}
       {error ? (
@@ -179,15 +260,24 @@ export function FieldControl(props: ControlProps) {
   );
 }
 
-function TextControl({ field, value, onChange, id, invalid }: ControlProps<TextField> & { id: string; invalid: boolean }) {
+function TextControl({ field, value, onChange, original, id, invalid }: ControlProps<TextField> & { id: string; invalid: boolean }) {
+  // An emptied field stays empty while it is being typed in; left empty, it shows the original text again.
+  const [cleared, setCleared] = useState(false);
+  const own = typeof value === "string" ? value : "";
+  const shown = typeof original === "string" ? original : "";
   const common = {
     id,
-    value: typeof value === "string" ? value : "",
+    value: own || (cleared ? "" : shown),
     maxLength: field.max,
-    placeholder: field.placeholder,
+    placeholder: shown || field.placeholder,
     "aria-invalid": invalid,
+    onBlur: () => setCleared(false),
   };
-  if (field.type === "textarea") return <Textarea {...common} rows={field.rows ?? 3} onChange={(e) => onChange(e.target.value)} />;
+  const change = (text: string) => {
+    setCleared(!text);
+    onChange(text);
+  };
+  if (field.type === "textarea") return <Textarea {...common} rows={field.rows ?? 3} onChange={(e) => change(e.target.value)} />;
   const type = field.type === "text" ? "text" : field.type;
   return (
     <Input
@@ -196,7 +286,7 @@ function TextControl({ field, value, onChange, id, invalid }: ControlProps<TextF
       inputMode={field.type === "tel" ? "tel" : undefined}
       autoComplete="off"
       spellCheck={field.type === "text"}
-      onChange={(e) => onChange(field.type === "url" || field.type === "email" ? e.target.value.trim() : e.target.value)}
+      onChange={(e) => change(field.type === "url" || field.type === "email" ? e.target.value.trim() : e.target.value)}
     />
   );
 }
@@ -252,9 +342,10 @@ function ImageControl({ field, value, onChange, id, nameHint }: ControlProps<Ima
   const uploader = useContext(UploadContext);
   const { library } = useAdmin();
   const [browsing, setBrowsing] = useState(false);
-  const [folder, setFolder] = useState<string>(field.dir);
+  const [chosen, setFolder] = useState("");
   const src = typeof value === "string" ? value : "";
   const folders = Object.keys(library).filter((k) => library[k].length);
+  const folder = chosen || [field.dir, "gallery"].find((f) => folders.includes(f)) || folders[0];
   const wide = field.width >= 1000;
   return (
     <div id={id} className="grid gap-3">
@@ -278,7 +369,7 @@ function ImageControl({ field, value, onChange, id, nameHint }: ControlProps<Ima
             disabled={!uploader || uploader.busy}
             onClick={() =>
               pickImage(async (file) => {
-                const path = await uploader?.upload(file, field, nameHint || file.name);
+                const path = await uploader?.upload(file, field, nameHint || altFromFile(file));
                 if (path) onChange(path);
               })
             }
@@ -330,17 +421,90 @@ function ImageControl({ field, value, onChange, id, nameHint }: ControlProps<Ima
 
 const blankItem = (field: ListField) => Object.fromEntries(field.fields.map((f) => [f.key, ""]));
 
-function ListControl({ field, value, onChange, path, problem }: ControlProps<ListField>) {
+/** Buttons to reorder or remove one entry of a list. */
+function EntryButtons({ index, count, min, name, onMove, onRemove }: { index: number; count: number; min: number; name: string; onMove: (step: number) => void; onRemove: () => void }) {
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-xs" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move ${name} up`}>
+        <ArrowUp />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-xs" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move ${name} down`}>
+        <ArrowDown />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-xs" disabled={count <= min} onClick={onRemove} aria-label={`Remove ${name}`} className="text-muted-foreground hover:text-destructive">
+        <Trash2 />
+      </Button>
+    </>
+  );
+}
+
+function swapped<T>(items: T[], i: number, step: number) {
+  const next = [...items];
+  [next[i], next[i + step]] = [next[i + step], next[i]];
+  return next;
+}
+
+/** Sentences or paragraphs, one text box each. */
+function LinesControl(props: ControlProps<LinesField>) {
+  const { field, value, onChange, path, problem } = props;
+  const lines = Array.isArray(value) ? (value as string[]) : [];
+  const listError = problem && samePath(problem.path, path) ? problem.message : "";
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="grid gap-3 sm:col-span-2" id={fieldDomId(path)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 id={headingId} className="text-sm font-medium">
+          {field.label} <span className="font-normal text-muted-foreground">({lines.length})</span>
+        </h3>
+        {restoreAction(props)}
+      </div>
+      {field.help && <p className="-mt-2 text-xs text-muted-foreground">{field.help}</p>}
+      {listError && <p className="text-sm font-medium text-destructive">{listError}</p>}
+      {lines.length > 0 && (
+        <ol className="grid gap-2">
+          {lines.map((line, i) => {
+            const error = errorFor(problem, [...path, i]);
+            const name = `${field.noun} ${i + 1}`;
+            const common = {
+              id: fieldDomId([...path, i]),
+              value: line,
+              maxLength: field.itemMax,
+              "aria-label": `${field.label}: ${name}`,
+              "aria-invalid": !!error,
+            };
+            const change = (text: string) => onChange(lines.map((l, j) => (j === i ? text : l)));
+            return (
+              <li key={i}>
+                <div className={`flex gap-1 ${field.rows ? "items-start" : "items-center"}`}>
+                  {field.rows ? <Textarea {...common} rows={field.rows} onChange={(e) => change(e.target.value.replace(/\n/g, " "))} /> : <Input {...common} onChange={(e) => change(e.target.value)} />}
+                  <div className={`flex shrink-0 ${field.rows ? "flex-col" : ""}`}>
+                    <EntryButtons index={i} count={lines.length} min={field.minItems} name={name} onMove={(step) => onChange(swapped(lines, i, step))} onRemove={() => onChange(lines.filter((_, j) => j !== i))} />
+                  </div>
+                </div>
+                {error && <p className="mt-1 text-sm font-medium text-destructive">{error}</p>}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {lines.length < field.maxItems && (
+        <div>
+          <Button type="button" variant="outline" size="sm" onClick={() => onChange([...lines, ""])}>
+            <Plus /> Add {field.noun}
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ListControl(props: ControlProps<ListField>) {
+  const { field, value, onChange, path, problem } = props;
   const items = Array.isArray(value) ? (value as Record<string, unknown>[]) : [];
   const listError = problem && samePath(problem.path, path) ? problem.message : "";
   const headingId = useId();
   const compact = field.fields.length <= 2 && field.fields.some((f) => f.type === "image");
   const set = (next: Record<string, unknown>[]) => onChange(next);
-  const move = (i: number, d: number) => {
-    const next = [...items];
-    [next[i], next[i + d]] = [next[i + d], next[i]];
-    set(next);
-  };
   const titleOf = (item: Record<string, unknown>, i: number) => String(item[field.title] || "").trim() || `New ${field.noun}`;
 
   return (
@@ -349,7 +513,8 @@ function ListControl({ field, value, onChange, path, problem }: ControlProps<Lis
         <h2 id={headingId} className="text-sm font-semibold">
           {field.label} <span className="font-normal text-muted-foreground">({items.length})</span>
         </h2>
-        {field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
+        {restoreAction(props)}
+        {field.help && <p className={`text-xs text-muted-foreground ${props.original === undefined ? "" : "basis-full"}`}>{field.help}</p>}
       </div>
       {listError && <p className="text-sm font-medium text-destructive">{listError}</p>}
       <ol className={compact ? "grid gap-3 lg:grid-cols-2 xl:grid-cols-3" : "grid gap-3"}>
@@ -360,23 +525,7 @@ function ListControl({ field, value, onChange, path, problem }: ControlProps<Lis
               <div className="mb-3 flex items-center gap-2">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium tabular-nums">{i + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{titleOf(item, i)}</span>
-                <Button type="button" variant="ghost" size="icon-xs" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${titleOf(item, i)} up`}>
-                  <ArrowUp />
-                </Button>
-                <Button type="button" variant="ghost" size="icon-xs" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${titleOf(item, i)} down`}>
-                  <ArrowDown />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={items.length <= field.minItems}
-                  onClick={() => set(items.filter((_, j) => j !== i))}
-                  aria-label={`Remove ${titleOf(item, i)}`}
-                  className="text-muted-foreground hover:text-destructive"
-                >
-                  <Trash2 />
-                </Button>
+                <EntryButtons index={i} count={items.length} min={field.minItems} name={titleOf(item, i)} onMove={(step) => set(swapped(items, i, step))} onRemove={() => set(items.filter((_, j) => j !== i))} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 {field.fields.map((sub) => (
@@ -386,7 +535,7 @@ function ListControl({ field, value, onChange, path, problem }: ControlProps<Lis
                     value={item[sub.key]}
                     path={[...path, i, sub.key]}
                     problem={problem}
-                    nameHint={String(item[field.title] || "") || undefined}
+                    nameHint={String(item[field.title] || "") || props.nameHint}
                     onChange={(v) => set(items.map((x, j) => (j === i ? { ...x, [sub.key]: v } : x)))}
                   />
                 ))}

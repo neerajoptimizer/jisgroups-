@@ -61,7 +61,7 @@ npm run test:web      # the built website server and the API on one database
 ```
 
 These checks use real admin authentication with temporary databases and folders. The content database
-checks cover seeding, saves of settings/posts/images, revisions, activity, no-op saves, conflicts,
+checks cover seeding, saves of settings/posts/service pages/images, revisions, activity, no-op saves, conflicts,
 failed-save rollback, a second connection (as the website has), restarts, roles and unsafe input. The
 website checks start the built Next.js server and the API together and confirm that saves are on the
 website with the next request, uploaded images are served and optimised, drafts stay hidden, unknown
@@ -130,8 +130,8 @@ read when the website is built (the workflow sets `https://jisgroup.in`). The sh
 origins `https://jisgroup.in` and `https://www.jisgroup.in`.
 
 The API additionally enforces a 20,000-byte limit for actual request bodies,
-including chunked requests (64 KiB for enquiry-note updates and 16 MB for post and settings saves,
-which carry images). It binds only to `127.0.0.1`, accepts forwarded IPs
+including chunked requests (64 KiB for enquiry-note updates and 16 MB for post, service page and settings
+saves, which carry images). It binds only to `127.0.0.1`, accepts forwarded IPs
 only from loopback, and limits each outgoing HTTP request to 10 seconds. Keep its
 `/healthz` (port 3410) private; it reports process readiness, not delivery-provider status. The
 website's public `https://jisgroup.in/healthz` answers 503 while the content database cannot be read.
@@ -249,14 +249,14 @@ For automatic deployment on pushes to `main`, see
 
 ## Admin dashboard
 
-`https://jisgroup.in/admin` manages blog posts, shared site content and private enquiries. Its API (`/api/admin/*`) runs in
+`https://jisgroup.in/admin` manages blog posts, service pages, shared site content and private enquiries. Its API (`/api/admin/*`) runs in
 this Node service; the PHP and Cloudflare enquiry adapters do not implement it. Each content save goes to
 the [content database](#content-database) and is on the website with the next page view.
 
 | Role | Permissions |
 | --- | --- |
 | `editor` | Create, edit, save drafts, publish and delete any blog post |
-| `admin` | All editor permissions, plus shared site settings/content, the content activity log and the private enquiry inbox |
+| `admin` | All editor permissions, plus the service pages, shared site settings/content, the content activity log and the private enquiry inbox |
 
 Accounts are configured in the server environment, not created through the dashboard. Add these values
 to `/etc/jis-group.env`:
@@ -308,8 +308,10 @@ locked-down `/admin` page) come with each release; see [Nginx](#nginx).
 ### Settings and publishing
 
 Admins edit business/contact information, SEO defaults, social links, per-page titles/descriptions,
-registrations, homepage highlights, testimonials, client logos, gallery photos and banners. Settings,
-posts and the images uploaded with them are stored in the content database. Each save is validated,
+registrations, homepage highlights, testimonials, client logos, gallery photos, banners and the service pages
+(`/services`, each service and each of its city pages). Settings, posts, changes to the service pages and the
+images uploaded with them are stored in the content database. A service page's row holds only the fields an admin
+changed; the rest follows the release's built-in text (`lib/service-defaults.ts`). Each save is validated,
 saved with its images in one transaction and on the website with the next page view; the API detects
 conflicting edits instead of overwriting a newer save. Changing settings does not change runtime secrets,
 user accounts, or the canonical site URL (`NEXT_PUBLIC_SITE_URL`). Mail delivery destinations still use
@@ -317,15 +319,16 @@ user accounts, or the canonical site URL (`NEXT_PUBLIC_SITE_URL`). Mail delivery
 
 ## Content database
 
-Site settings, blog posts and the images uploaded in the dashboard live in one SQLite file,
+Site settings, blog posts, changes to the service pages and the images uploaded in the dashboard live in one SQLite file,
 `/var/lib/jis-group/content.db` (`CONTENT_DB_PATH` in both units), in the private state directory the two
 services share. `jis-group-api` writes it; `jis-group-web` reads it, keeps the current content in memory
 and re-reads only after a save, so pages render in milliseconds. Each save also keeps the version it
-replaced (table `revisions`) and an activity entry.
+replaced (table `revisions`, for service pages `page_revisions`) and an activity entry.
 
 - **First start:** an empty database is filled once from the release's `web/content/` (the repository's
   `content/settings.json` and `content/blog/*.md`). After that `content/` is not read again.
-- **Releases and rollbacks** never change the database; a release only brings code.
+- **Releases and rollbacks** never change saved content; a release only brings code, and creates any table it is the
+  first to need, which older releases ignore.
 - **If the database cannot be opened**, the website keeps serving the last content it read (else the
   release's `content/`), the enquiry form keeps working, `https://jisgroup.in/healthz` answers 503 and
   dashboard saves are refused. See `journalctl -u jis-group-web -u jis-group-api`.

@@ -59,6 +59,10 @@ export function deriveSite({ business, contact, seo }: Settings) {
 }
 export type Site = ReturnType<typeof deriveSite>;
 
+/** A page's title as browsers and Google show it: with the business name at the end, once. */
+export const fullTitle = (title: string, siteName: string) =>
+  title.trim().toLowerCase().endsWith(siteName.trim().toLowerCase()) ? title.trim() : `${title.trim()} | ${siteName}`;
+
 /** Search defaults set by admins. */
 export function deriveSeo({ seo }: Settings) {
   return {

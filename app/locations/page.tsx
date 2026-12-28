@@ -2,7 +2,7 @@ import Link from "@/components/PageLink";
 import { MapPin } from "lucide-react";
 import { CtaBand, PageHero, SectionHeading } from "@/components/sections";
 import { cities, regions } from "@/lib/locations";
-import { services } from "@/lib/services";
+import { getCityServices } from "@/lib/services";
 import { buildMetadata } from "@/lib/seo";
 
 export const generateMetadata = () => buildMetadata({
@@ -13,6 +13,7 @@ export const generateMetadata = () => buildMetadata({
 });
 
 export default function LocationsPage() {
+  const services = getCityServices().slice(0, 4);
   return (
     <>
       <PageHero
@@ -43,7 +44,7 @@ export default function LocationsPage() {
                       </h3>
                       <p className="mt-1 text-xs text-ink-500">{c.state}</p>
                       <ul className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5">
-                        {services.slice(0, 4).map((s) => (
+                        {services.map((s) => (
                           <li key={s.slug}>
                             <Link href={`/services/${s.slug}/${c.slug}`} className="text-xs text-ink-500 hover:text-brand-600 hover:underline">
                               {s.shortName}

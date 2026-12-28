@@ -2,7 +2,10 @@
 
 import type { PostFile, PostMeta } from "@/lib/blog-format";
 import { slugify } from "@/lib/blog-format";
-import type { Problem, Settings, UploadDir } from "@/lib/settings-schema";
+import type { FieldProblem, Problem, Settings, UploadDir } from "@/lib/settings-schema";
+import type { ListedServicePage, SavedServicePage, ServicePageFile } from "@/server/admin-store";
+
+export type { ListedServicePage, SavedServicePage, ServicePageFile };
 
 export type Role = "admin" | "editor";
 /** Where saves go: the local preview database (npm run dev) or the website's content database. */
@@ -16,11 +19,11 @@ export type Activity = { sha: string; message: string; date: string; author: str
 
 export class ApiError extends Error {
   status: number;
-  /** The field a settings save failed on. */
-  problem?: Problem;
+  /** The field a save failed on; `section` is set for settings. */
+  problem?: FieldProblem & Partial<Pick<Problem, "section">>;
   /** Sign-in: the account needs its authenticator code. */
   needCode: boolean;
-  constructor(status: number, message: string, data: { problem?: Problem; needCode?: boolean } = {}) {
+  constructor(status: number, message: string, data: Pick<ApiError, "problem"> & { needCode?: boolean } = {}) {
     super(message);
     this.status = status;
     this.problem = data.problem;
@@ -42,7 +45,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   } catch {
     throw new ApiError(0, "No connection to the server. Check your internet and try again.");
   }
-  const data = (await res.json().catch(() => ({}))) as { error?: string; problem?: Problem; needCode?: boolean };
+  const data = (await res.json().catch(() => ({}))) as Pick<ApiError, "problem"> & { error?: string; needCode?: boolean };
   if (!res.ok)
     throw new ApiError(
       res.status,

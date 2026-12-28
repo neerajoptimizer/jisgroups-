@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, CircleAlert, CircleCheck, ExternalLink, Loader2, RefreshCw, RotateCcw, Save, Search, Undo2 } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, ExternalLink, Loader2, Pencil, RefreshCw, RotateCcw, Save, Search, Undo2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { checkSection, sectionById, type Settings } from "@/lib/settings-schema";
+import { fullTitle as titleWithName } from "@/lib/site-data";
 import { ApiError } from "./client";
 import { useAdmin, useUnsavedChanges, type SitePage } from "./context";
 import { PageHeader, SeoCounter, SerpPreview } from "./fields";
@@ -103,7 +104,7 @@ function Editor({ settingsData }: { settingsData: Settings }) {
   const set = (path: string, patch: Partial<Override>) => {
     if (!busy) setDraft((d) => ({ ...d, [path]: { ...(d[path] ?? { title: "", description: "" }), ...patch } }));
   };
-  const fullTitle = (path: string, t: string) => (path === "/" || !t ? t : `${t} | ${siteName}`);
+  const fullTitle = (path: string, t: string) => (path === "/" || !t ? t : titleWithName(t, siteName));
 
   async function save() {
     if (busy) return;
@@ -266,6 +267,7 @@ function PageRow({
   onToggle: () => void;
   onChange: (patch: Partial<Override>) => void;
 }) {
+  const { navigate } = useAdmin();
   const liveData = live && typeof live === "object" ? live : null;
   const resetTitle = !value.title.trim() && (!!savedValue?.title || !!liveData?.customTitle);
   const resetDescription = !value.description.trim() && (!!savedValue?.description || !!liveData?.customDescription);
@@ -292,7 +294,7 @@ function PageRow({
                 <SeoCounter length={fullTitle(page.path, shownTitle).length} range={[30, 60]} />
               </div>
               <Input id={`${id}-title`} value={value.title} maxLength={70} placeholder={resetTitle ? "Built-in title will be restored" : liveData?.title || "Uses the built-in title"} onChange={(e) => onChange({ title: e.target.value })} />
-              {page.path !== "/" && <p className="text-xs text-muted-foreground">“{suffix}” is added automatically.</p>}
+              {page.path !== "/" && <p className="text-xs text-muted-foreground">“{suffix}” is added at the end when it is not there.</p>}
             </div>
             <div className="grid gap-2">
               <div className="flex items-baseline justify-between gap-2">
@@ -312,6 +314,11 @@ function PageRow({
                   <ExternalLink /> Open page
                 </a>
               </Button>
+              {/^\/services(?:\/|$)/.test(page.path) && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => navigate({ page: "service", path: page.path })}>
+                  <Pencil /> Edit page text
+                </Button>
+              )}
             </div>
           </div>
           <div className="grid content-start gap-2">

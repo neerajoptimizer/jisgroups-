@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Metadata } from "next";
 import { AdminLoader } from "@/components/admin/AdminLoader";
-import { cityServices, services } from "@/lib/services";
+import { getCityServices, getServices } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { cities } from "@/lib/locations";
 import { getPosts } from "@/lib/blog";
@@ -49,10 +49,10 @@ const MAIN_PAGES: [string, string][] = [
 ];
 const sitePages = () => [
   ...MAIN_PAGES.map(([p, name]) => ({ path: p, name, group: "Main pages" })),
-  ...services.map((s) => ({ path: `/services/${s.slug}`, name: s.name, group: "Services" })),
+  ...getServices().map((s) => ({ path: `/services/${s.slug}`, name: s.name, group: "Services" })),
   ...industries.map((i) => ({ path: `/industries/${i.slug}`, name: i.name, group: "Industries" })),
   ...cities.map((c) => ({ path: `/locations/${c.slug}`, name: `Services in ${c.name}`, group: "Locations" })),
-  ...cityServices.flatMap((s) => cities.map((c) => ({ path: `/services/${s.slug}/${c.slug}`, name: `${s.name} in ${c.name}`, group: "Services by location" }))),
+  ...getCityServices().flatMap((s) => cities.map((c) => ({ path: `/services/${s.slug}/${c.slug}`, name: `${s.name} in ${c.name}`, group: "Services by location" }))),
   ...getPosts().map((p) => ({ path: `/blog/${p.slug}`, name: p.title, group: "Blog posts" })),
 ];
 
@@ -60,7 +60,7 @@ export default function AdminPage() {
   return (
     <AdminLoader
       siteUrl={site.url}
-      services={services.map(({ slug, name }) => ({ slug, name }))}
+      services={getServices().map(({ slug, name }) => ({ slug, name }))}
       library={imageLibrary()}
       pages={sitePages()}
     />

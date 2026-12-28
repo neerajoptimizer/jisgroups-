@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "@/components/PageLink";
 import { ArrowRight, Building2, Clock, Mail, MapPin, Phone } from "lucide-react";
 import { getSocialProfiles, site } from "@/lib/site";
-import { services } from "@/lib/services";
+import { getServices } from "@/lib/services";
 import { industries } from "@/lib/industries";
 import { featuredCities } from "@/lib/locations";
 import { WhatsAppIcon } from "./WhatsApp";
@@ -37,6 +37,7 @@ function Col({ title, links }: { title: string; links: { href: string; label: st
 
 export function Footer() {
   const socialProfiles = getSocialProfiles();
+  const services = getServices();
   return (
     <footer className="bg-ink-950 text-ink-300">
       <div className="border-b border-white/10">

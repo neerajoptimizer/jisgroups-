@@ -60,7 +60,8 @@ const row = (sql, ...params) => (contentDb ??= new DatabaseSync(contentDbFile)).
 const postRow = (slug) => row("SELECT text, sha FROM posts WHERE slug = ?", slug);
 const uploadRow = (path) => row("SELECT type, sha FROM uploads WHERE path = ?", path);
 const latestActivity = () => row("SELECT message FROM activity ORDER BY id DESC LIMIT 1").message;
-const counts = () => ({ ...row("SELECT (SELECT count(*) FROM uploads) AS uploads, (SELECT count(*) FROM activity) AS activity, (SELECT count(*) FROM revisions) AS revisions, (SELECT count(*) FROM posts) AS posts") });
+const counts = () => ({ ...row("SELECT (SELECT count(*) FROM uploads) AS uploads, (SELECT count(*) FROM activity) AS activity, (SELECT count(*) FROM revisions) AS revisions, (SELECT count(*) FROM posts) AS posts, (SELECT count(*) FROM pages) AS pages, (SELECT count(*) FROM page_revisions) AS pageRevisions") });
+const pageChanges = (path) => JSON.parse(row("SELECT text FROM pages WHERE path = ?", path)?.text ?? "null");
 
 const enquiryFixture = mkdtempSync(join(tmpdir(), "jis-api-enquiries-"));
 // Accepted leads persist only in a temporary folder. Every delivery channel is disabled.
@@ -230,6 +231,10 @@ try {
   assert.equal((await admin("/settings", { cookie })).status, 403);
   assert.equal((await admin("/settings", { cookie, body: {} })).status, 403);
   assert.equal((await admin("/activity", { cookie })).status, 403);
+  assert.equal((await admin("/service-pages", { cookie })).status, 403);
+  assert.equal((await admin("/service-page?path=/services", { cookie })).status, 403);
+  assert.equal((await admin("/service-page", { cookie, body: {} })).status, 403);
+  assert.equal((await admin("/service-pages")).status, 401);
 
   // Identical file contents have the same blob SHA, but cold and cached lists keep both slugs.
   for (let listing = 0; listing < 2; listing++) {
@@ -268,14 +273,14 @@ try {
   // Blog saves cannot store site-wide images, even when the post references the upload.
   const rejectSharedUploads = async (signedInCookie) => {
     const before = counts();
-    for (const dir of ["clients", "gallery", "banners", "testimonials", "seo", "brand"]) {
+    for (const dir of ["clients", "gallery", "banners", "testimonials", "seo", "services", "brand"]) {
       const path = `/images/${dir}/shared.webp`;
       const response = await admin("/save", {
         cookie: signedInCookie,
         body: { isNew: true, post: { ...draft, image: path }, images: [{ path, data: webp }] },
       });
       assert.equal(response.status, 400);
-      assert.match((await response.json()).error, /Blog image uploads/);
+      assert.match((await response.json()).error, /must use \/images\/blog\//);
     }
     assert.deepEqual(counts(), before, "Rejected uploads must not write anything");
   };
@@ -390,11 +395,128 @@ try {
   response = await put({ ...changed, business: { ...changed.business, tagline: "From a stale tab" } });
   assert.equal(response.status, 409);
 
+  // ---- Service pages (administrators) ----
+  const service = "/services/security-guard-services";
+  const listPages = async () => {
+    const response = await admin("/service-pages", { cookie: ownerCookie });
+    assert.equal(response.status, 200);
+    return (await response.json()).pages;
+  };
+  const openPage = async (path) => {
+    const response = await admin(`/service-page?path=${encodeURIComponent(path)}`, { cookie: ownerCookie });
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const savePage = (page, change) => admin("/service-page", { cookie: ownerCookie, body: { path: page.path, content: {}, seo: page.seo, baseSha: page.sha, ...change } });
+  const savedPage = async (page, change) => {
+    const response = await savePage(page, change);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  };
+  const ownSeo = (path) => JSON.parse(row("SELECT text FROM settings WHERE id = 1").text).pages.items.find((item) => item.path === path);
+
+  const listedPages = await listPages();
+  assert.equal(listedPages[0].path, "/services");
+  for (const path of [service, `${service}/noida`, "/services/payroll-services"]) assert.ok(listedPages.some((p) => p.path === path), `${path} can be edited`);
+  assert.ok(!listedPages.some((p) => p.path.startsWith("/services/payroll-services/")), "The payroll service has no city pages");
+  assert.ok(listedPages.every((p) => p.name && p.title && Array.isArray(p.suggestions) && p.edited === false && !p.updatedAt));
+  for (const path of ["", "/", "/about", "/services/", "/services/not-a-service", `${service}/not-a-city`, "/services/payroll-services/noida", `${service}/noida/more`])
+    assert.equal((await admin(`/service-page?path=${encodeURIComponent(path)}`, { cookie: ownerCookie })).status, 404, `"${path}" is not a service page`);
+
+  let servicePage = await openPage(service);
+  assert.equal(servicePage.name, "Security Guard Services");
+  assert.deepEqual(servicePage.content, servicePage.builtIn, "Before any change a page has its built-in text");
+  // Each mistake is named with its field, and saves nothing.
+  const beforeMistakes = counts();
+  for (const [change, path] of [
+    [{ content: { name: "x".repeat(61) } }, ["name"]],
+    [{ content: { faqs: [{ q: "A question without an answer?", a: " " }] } }, ["faqs", 0, "a"]],
+    [{ content: { roles: [] } }, ["roles"]],
+    [{ content: { image: "https://evil.example/photo.jpg" } }, ["image"]],
+    [{ content: { cityIntro: ["Guards in {city}.", "Guards in {town}."] } }, ["cityIntro", 1]],
+    [{ content: { citySeoTitle: "The same title for every city" } }, ["citySeoTitle"]],
+    [{ seo: { title: "", description: "x".repeat(2000) } }, ["seo", "description"]],
+  ]) {
+    response = await savePage(servicePage, change);
+    assert.equal(response.status, 400, JSON.stringify(change));
+    const { error, problem } = await response.json();
+    assert.deepEqual(problem?.path, path, error);
+    assert.equal(problem.message, error);
+  }
+  for (const body of [{}, { path: service, content: [], seo: {}, baseSha: servicePage.sha }, { path: service, content: {}, seo: {} }]) {
+    assert.equal((await admin("/service-page", { cookie: ownerCookie, body })).status, 400);
+  }
+  assert.equal((await savePage({ ...servicePage, path: "/about" })).status, 404);
+  response = await savePage(servicePage, { content: { image: "/images/gallery/new-ab12cd34.webp" }, images: [{ path: "/images/gallery/new-ab12cd34.webp", data: webp }] });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /must use \/images\/services\//);
+  // Neither unchanged text nor fields that only the code sets are a change.
+  assert.equal((await savedPage(servicePage, { content: { summary: servicePage.builtIn.summary, slug: "other", layout: "payroll", cityPages: false, order: 9 } })).unchanged, true);
+  assert.deepEqual(counts(), beforeMistakes);
+
+  // Only the changed fields are stored; the Google text goes where Page titles keeps it.
+  const photo = "/images/services/guards-ab12cd34.webp";
+  const saved1 = await savedPage(servicePage, {
+    content: { summary: "  Guards for every gate.  ", image: photo, heroPoints: ["First point", " ", "Second point"], roles: servicePage.builtIn.roles },
+    seo: { title: "Security Guard Company in India", description: "" },
+    images: [
+      { path: photo, data: webp },
+      { path: "/images/services/unused-ab12cd34.webp", data: webp },
+    ],
+  });
+  assert.deepEqual(pageChanges(service), { summary: "Guards for every gate.", image: photo, heroPoints: ["First point", "Second point"] });
+  assert.equal(ownSeo(service).title, "Security Guard Company in India");
+  assert.equal(saved1.content.summary, "Guards for every gate.");
+  assert.equal(saved1.updatedBy, "owner");
+  assert.ok(uploadRow(photo));
+  assert.equal(uploadRow("/images/services/unused-ab12cd34.webp"), undefined);
+  assert.equal(latestActivity(), 'services: update "Security Guard Services" (owner via admin)');
+  const listedPage = (await listPages()).find((p) => p.path === service);
+  assert.equal(listedPage.edited, true);
+  assert.equal(listedPage.title, "Security Guard Company in India | JIS Group");
+  // A tab that still has the older text cannot overwrite it, also when only the Google text is newer.
+  assert.equal((await savePage(servicePage, { content: { summary: "From a stale tab" } })).status, 409);
+  const latest = await (await admin("/settings", { cookie: ownerCookie })).json();
+  latest.settings.pages.items.find((item) => item.path === service).title = "Changed under Page titles";
+  assert.equal((await admin("/settings", { cookie: ownerCookie, body: { settings: latest.settings, baseSha: latest.sha } })).status, 200);
+  assert.equal((await savePage(saved1, { content: { summary: "From a stale tab" } })).status, 409);
+
+  // Without its change, or with only spaces in it, a text is the built-in one again. So is a Google title that says the same.
+  servicePage = await openPage(service);
+  assert.equal(servicePage.seo.title, "Changed under Page titles");
+  await savedPage(servicePage, { content: { heroTitle: "  " }, seo: { title: "Security Guard Services in India", description: "" } });
+  assert.deepEqual(pageChanges(service), {});
+  assert.equal(ownSeo(service), undefined, "The page follows the built-in Google text again");
+  assert.equal((await listPages()).find((p) => p.path === service).edited, false);
+
+  // Text for all city pages: a city keeps its own Google title until the admin replaces it.
+  servicePage = await openPage(service);
+  assert.ok(servicePage.citySeo.title > 1, "The fixture has city pages with their own titles");
+  const noida = await openPage(`${service}/noida`);
+  const forCities = { cityHeroTitle: "Guards in {city}, {state}", citySeoTitle: "Security Guard Services in {city} – 24×7" };
+  servicePage = await savedPage(servicePage, { content: forCities });
+  assert.equal((await openPage(`${service}/noida`)).content.heroTitle, "Guards in Noida, Uttar Pradesh");
+  assert.equal(ownSeo(`${service}/noida`).title, noida.seo.title);
+  const housekeepingTitle = ownSeo("/services/housekeeping-services/noida").title;
+  servicePage = await savedPage(servicePage, { content: forCities, replaceCitySeo: ["title"] });
+  assert.equal(servicePage.citySeo.title, 0);
+  assert.ok(!ownSeo(`${service}/noida`)?.title, "The city's own title was replaced");
+  assert.equal(ownSeo("/services/housekeeping-services/noida").title, housekeepingTitle, "Other services keep theirs");
+  assert.equal((await listPages()).find((p) => p.path === `${service}/pune`).title, "Security Guard Services in Pune – 24×7 | JIS Group");
+  // One city's page: its own text wins, the rest follows the service.
+  const noidaNow = await openPage(`${service}/noida`);
+  await savedPage(noidaNow, { content: { heroTitle: "Guards in Noida Sector 62" } });
+  assert.deepEqual(pageChanges(`${service}/noida`), { heroTitle: "Guards in Noida Sector 62" });
+  await savedPage(servicePage, { content: { ...forCities, cityHeroTitle: "{city} guards" } });
+  assert.equal((await openPage(`${service}/noida`)).content.heroTitle, "Guards in Noida Sector 62");
+  assert.equal((await openPage(`${service}/pune`)).content.heroTitle, "Pune guards");
+
   // Activity: saves that changed site content, newest first.
   response = await admin("/activity", { cookie: ownerCookie });
   assert.equal(response.status, 200);
   const { activity } = await response.json();
-  assert.match(activity[0].message, /^settings: update Contact & location, Clients/);
+  assert.match(activity[0].message, /^services: update "Security Guard Services"/);
+  assert.ok(activity.some((a) => a.message.startsWith("settings: update Contact & location, Clients")));
   assert.ok(activity.some((a) => a.message === "blog: delete new-guide (writer via admin)"));
   assert.ok(activity.every((a) => /^[0-9a-f]{40}$/.test(a.sha) && a.date));
 
@@ -450,7 +572,7 @@ try {
   assert.equal((await fromIp("198.51.100.200")).status, 401);
   assert.equal((await admin("/login", { base: restrictedOrigin, body: { username: "owner", password: PASSWORD }, headers: { "X-Forwarded-For": "192.0.2.1" } })).status, 403);
 
-  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, body limits, and the admin dashboard (roles, two-step sign-in, throttles, IP allowlist, posts, settings, activity, content database saves, conflicts, images). No messages sent.");
+  console.log("API smoke checks passed: health, routing, captcha, validation, origin, honeypot, body limits, and the admin dashboard (roles, two-step sign-in, throttles, IP allowlist, posts, settings, service pages, activity, content database saves, conflicts, images). No messages sent.");
 } finally {
   clearTimeout(deadline);
   contentDb?.close();

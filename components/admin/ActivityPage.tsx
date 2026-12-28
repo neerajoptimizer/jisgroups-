@@ -14,7 +14,7 @@ import { Spinner } from "./AdminApp";
 /** Splits "settings: update Contact (alice via admin)" into what changed and who changed it. */
 export function describe(a: Activity) {
   const m = /^(.*?)\s*\(([a-z0-9._-]+) via admin\)$/.exec(a.message);
-  const what = (m ? m[1] : a.message).replace(/^(blog|settings):\s*/, (_, kind: string) => (kind === "blog" ? "Blog: " : "Settings: "));
+  const what = (m ? m[1] : a.message).replace(/^services:/, "Service pages:");
   return { what: what.charAt(0).toUpperCase() + what.slice(1), who: displayName(m ? m[2] : a.author || "System") };
 }
 
@@ -51,7 +51,7 @@ export function ActivityPage() {
     <>
       <PageHeader
         title="Activity log"
-        description={storage === "local" ? "Changes saved in this local workspace. These edits do not publish to the production website." : "Every change to posts and settings, who made it and when. Each save also keeps the previous version in the content database."}
+        description={storage === "local" ? "Changes saved in this local workspace. These edits do not publish to the production website." : "Every change to posts, service pages and settings, who made it and when. Each save also keeps the previous version in the content database."}
         actions={
           <Button variant="outline" size="sm" onClick={load}>
             <RefreshCw /> Refresh

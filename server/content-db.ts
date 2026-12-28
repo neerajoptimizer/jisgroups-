@@ -6,8 +6,8 @@ import { parsePost, SLUG_RE, validatePost } from "../lib/blog-format";
 import { parseSettings, UPLOAD_DIRS } from "../lib/settings-schema";
 
 /**
- * The website's content database (SQLite): site settings, blog posts, uploaded images, the
- * version history of every save and the admin activity log.
+ * The website's content database (SQLite): site settings, blog posts, changes to the service
+ * pages, uploaded images, the version history of every save and the admin activity log.
  *
  * The admin API writes it and the Next.js server renders every page from it, so a save is live on
  * the next page view; nothing is rebuilt or redeployed. On first start an empty database is filled
@@ -18,6 +18,7 @@ import { parseSettings, UPLOAD_DIRS } from "../lib/settings-schema";
  * write transaction is synchronous, so it can never interleave with another request.
  */
 
+/** Releases refuse a database with a higher version, so tables that older releases can ignore do not raise it. */
 const SCHEMA_VERSION = 1;
 
 /** Git's blob id for a text, used as its version id: a save must name the version it started from. */
@@ -34,16 +35,20 @@ export type StoredText = { text: string; sha: string };
 export type StoredPost = StoredText & { slug: string };
 /** node:sqlite returns BLOBs as Uint8Array over a plain ArrayBuffer. */
 export type StoredUpload = { type: string; bytes: Uint8Array<ArrayBuffer>; sha: string };
+/** The changed fields of one service page as JSON ("{}" when an admin restored the built-in text). */
+export type StoredPage = { path: string; text: string; updatedAt: string; updatedBy: string };
 export type ActivityRow = { sha: string; message: string; date: string; author: string };
 
 /** The writes one admin save may make; all of them commit together or not at all. */
 export type ContentWrite = {
   settings(): StoredText | null;
   post(slug: string): StoredText | null;
+  pages(): StoredPage[];
   upload(path: string): { sha: string } | null;
   putSettings(text: string, author: string): string;
   putPost(slug: string, text: string, author: string): string;
   deletePost(slug: string, author: string): void;
+  putPage(path: string, text: string, author: string): void;
   putUpload(path: string, bytes: Uint8Array, author: string): void;
   log(message: string, author: string): void;
 };
@@ -94,6 +99,11 @@ export class ContentDb {
     return (this.q("SELECT text, sha FROM posts WHERE slug = ?").get(slug) as StoredText | undefined) ?? null;
   }
 
+  /** Every service page that was ever saved in the dashboard. */
+  pages(): StoredPage[] {
+    return this.q("SELECT path, text, updated_at AS updatedAt, updated_by AS updatedBy FROM pages").all() as StoredPage[];
+  }
+
   upload(imagePath: string): StoredUpload | null {
     return (this.q("SELECT type, bytes, sha FROM uploads WHERE path = ?").get(imagePath) as StoredUpload | undefined) ?? null;
   }
@@ -117,6 +127,7 @@ export class ContentDb {
     const tx: ContentWrite = {
       settings: () => this.settings(),
       post: (slug) => this.post(slug),
+      pages: () => this.pages(),
       upload: (imagePath) => (q("SELECT sha FROM uploads WHERE path = ?").get(imagePath) as { sha: string } | undefined) ?? null,
       putSettings(text, author) {
         const sha = versionId(text);
@@ -142,6 +153,13 @@ export class ContentDb {
       deletePost(slug, author) {
         q("DELETE FROM posts WHERE slug = ?").run(slug);
         revision("post", slug, null, null, author);
+      },
+      putPage(pagePath, text, author) {
+        const at = now();
+        q(
+          "INSERT INTO pages (path, text, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT (path) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at, updated_by = excluded.updated_by",
+        ).run(pagePath, text, at, author);
+        q("INSERT INTO page_revisions (path, text, created_at, author) VALUES (?, ?, ?, ?)").run(pagePath, text, at, author);
       },
       putUpload(imagePath, bytes, author) {
         const ext = UPLOAD_PATH.exec(imagePath)?.[1];
@@ -196,7 +214,26 @@ export class ContentDb {
   private migrate() {
     const { user_version } = this.db.prepare("PRAGMA user_version").get() as { user_version: number };
     if (user_version > SCHEMA_VERSION) throw new Error(`${this.file} was created by a newer version of the website (schema ${user_version}).`);
-    if (user_version === SCHEMA_VERSION) return;
+    if (user_version < SCHEMA_VERSION) this.createTables();
+    // Added after version 1 was in use, so created in existing databases too.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS pages (
+        path TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        updated_by TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS page_revisions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        path TEXT NOT NULL,
+        text TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        author TEXT NOT NULL
+      );
+    `);
+  }
+
+  private createTables() {
     this.db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS settings (
@@ -318,7 +355,8 @@ export function contentDbPath(): string {
 /** Where an empty database is filled from: CONTENT_SEED_DIR, else ./content. */
 export const contentSeedDir = () => path.resolve(/*turbopackIgnore: true*/ process.env.CONTENT_SEED_DIR || path.join(/*turbopackIgnore: true*/ process.cwd(), "content"));
 
-const SHARED = Symbol.for("jis.contentDb");
+// Versioned: after a code change in development, a connection opened by the old code is not reused.
+const SHARED = Symbol.for("jis.contentDb.v2");
 
 /** This process's connection, opened (and created or filled when needed) on first use. */
 export function contentDb(): ContentDb {

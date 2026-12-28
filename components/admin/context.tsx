@@ -11,6 +11,9 @@ export type Route =
   | { page: "posts" }
   | { page: "post"; slug?: string }
   | { page: "settings"; section: SectionId }
+  | { page: "services" }
+  /** One service page, by its address on the website. */
+  | { page: "service"; path: string }
   | { page: "enquiries"; id?: string }
   | { page: "activity" };
 
@@ -27,6 +30,9 @@ export function parseRoute(hash: string): Route {
   if (enquiry) return { page: "enquiries", id: enquiry[1] };
   const settings = /^settings\/([a-z]+)$/.exec(h);
   if (settings && sectionById(settings[1])) return { page: "settings", section: settings[1] as SectionId };
+  if (h === "services") return { page: "services" };
+  if (h === "services/overview") return { page: "service", path: "/services" };
+  if (/^services(?:\/[a-z0-9-]+){1,2}$/.test(h)) return { page: "service", path: `/${h}` };
   return { page: "dashboard" };
 }
 
@@ -40,6 +46,10 @@ export function hashOf(r: Route) {
       return r.slug ? `#/posts/${r.slug}` : "#/posts/new";
     case "settings":
       return `#/settings/${r.section}`;
+    case "services":
+      return "#/services";
+    case "service":
+      return r.path === "/services" ? "#/services/overview" : `#${r.path}`;
     case "activity":
       return "#/activity";
     case "enquiries":
@@ -48,7 +58,7 @@ export function hashOf(r: Route) {
 }
 
 /** Routes that need the admin role (editors only manage blog posts). */
-export const adminOnly = (r: Route) => r.page === "settings" || r.page === "activity" || r.page === "enquiries";
+export const adminOnly = (r: Route) => r.page !== "dashboard" && r.page !== "posts" && r.page !== "post";
 
 // ---- Shared state ----
 

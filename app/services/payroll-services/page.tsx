@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "@/components/PageLink";
 import {
   ArrowDown,
@@ -14,27 +15,30 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { notFound } from "next/navigation";
 import { ContactLink } from "@/components/ContactLink";
 import { EnquiryForm } from "@/components/EnquiryForm";
 import { JsonLd } from "@/components/JsonLd";
 import { ClientMarquee, Faq, HeroQuoteCard, OtherServices, PageHero, SectionHeading, TrustPoints } from "@/components/sections";
 import { WhatsAppIcon } from "@/components/WhatsApp";
 import { buildMetadata, serviceSchema } from "@/lib/seo";
+import { servicePageText, serviceSeo, type Service } from "@/lib/service-content";
 import { getService } from "@/lib/services";
 import { site } from "@/lib/site";
 
 /**
  * Payroll is the one service where JIS pays the client's own employees instead of deploying staff,
- * so it does not use the staffing page (ServiceDetail). Its copy is in lib/services.ts.
+ * so it does not use the staffing page (ServiceDetail). Admins edit its text at /admin → Service
+ * pages; the built-in text is in lib/service-defaults.ts.
  */
-const service = getService("payroll-services")!;
-const path = `/services/${service.slug}`;
+const slug = "payroll-services";
+const path = `/services/${slug}`;
 
-export const generateMetadata = () =>
-  buildMetadata({
-    title: "Payroll Services in India — Salary Processing & Payment",
-    description:
-      "Transfer your monthly salary fund to JIS and we pay your employees in their bank accounts. Salary sheet, salary slips and payment report. Proposal in 24 hours.",
+export function generateMetadata() {
+  const service = getService(slug);
+  if (!service) return {};
+  return buildMetadata({
+    ...serviceSeo(service),
     path,
     image: service.image,
     keywords: [
@@ -47,84 +51,67 @@ export const generateMetadata = () =>
       "payroll services in Delhi NCR",
     ],
   });
+}
 
-const heroPoints = [
-  "One transfer from you, every employee paid",
-  "Nothing is paid until you approve the salary sheet",
-  "Proposal in 24 hours, with full cost structure",
-];
-
-/** `sends` labels the arrow to the next step. */
-const fundFlow = [
-  { icon: Building2, title: "Your business", text: "Approves the salary sheet and transfers the total to JIS.", sends: "Salary fund" },
-  { icon: Wallet, title: "JIS", text: "Checks the fund, pays each salary and sends you the payment report.", sends: "Salaries" },
-  { icon: Users, title: "Your employees", text: "Get their salary in their own bank accounts." },
-];
-
-/** In the order of `service.roles`. */
+/** In the order of `service.flow`: the client, JIS (the highlighted step) and the employees. */
+const flowIcons = [Building2, Wallet, Users];
+/** In the order of the built-in `service.roles`. */
 const includedIcons = [Calculator, ClipboardCheck, Banknote, ReceiptIndianRupee, FileSpreadsheet, UserRoundPlus];
 
-const comparison = [
-  {
-    name: "Payroll Services",
-    fit: "Choose this if you already have your own team.",
-    rows: [
-      ["Employees", "On your rolls"],
-      ["Hiring & replacements", "Done by you"],
-      ["Salaries", "Paid by JIS from the fund you transfer"],
-      ["You pay", "The salary fund and a service charge"],
-    ],
-  },
-  {
-    name: "Manpower Outsourcing",
-    fit: "Choose this if you need people to work at your site.",
-    rows: [
-      ["Employees", "On JIS rolls, working at your site"],
-      ["Hiring & replacements", "Done by JIS"],
-      ["Salaries", "Paid by JIS, with PF and ESIC handled"],
-      ["You pay", "One monthly invoice, based on attendance"],
-    ],
-    href: "/services/manpower-outsourcing-services",
-  },
-];
-
 /** The path of the money, from the client's transfer to the employees' accounts. */
-function FundFlow() {
+function FundFlow({ service }: { service: Service }) {
   return (
     <div className="rounded-3xl bg-ink-900 p-6 sm:p-8">
-      <h3 className="text-lg font-bold text-white">How your fund becomes salaries</h3>
+      <h3 className="text-lg font-bold text-white">{service.flowTitle}</h3>
       <ol className="mt-6">
-        {fundFlow.map((step) => (
-          <li key={step.title}>
-            <div className={`flex items-start gap-4 rounded-2xl p-4 ${step.icon === Wallet ? "bg-brand-600" : "border border-white/10 bg-white/5"}`}>
-              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${step.icon === Wallet ? "bg-white text-brand-600" : "bg-brand-600 text-white"}`}>
-                <step.icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="font-semibold text-white">{step.title}</p>
-                <p className={`mt-1 text-sm ${step.icon === Wallet ? "text-white/90" : "text-white/65"}`}>{step.text}</p>
+        {service.flow.map((step, i) => {
+          const StepIcon = flowIcons[i] ?? CheckCircle2;
+          const jis = i === 1;
+          return (
+            <li key={i}>
+              <div className={`flex items-start gap-4 rounded-2xl p-4 ${jis ? "bg-brand-600" : "border border-white/10 bg-white/5"}`}>
+                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${jis ? "bg-white text-brand-600" : "bg-brand-600 text-white"}`}>
+                  <StepIcon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="font-semibold text-white">{step.title}</p>
+                  <p className={`mt-1 text-sm ${jis ? "text-white/90" : "text-white/65"}`}>{step.text}</p>
+                </div>
               </div>
-            </div>
-            {step.sends && (
-              <p className="flex items-center gap-2 py-3 pl-7 text-sm font-semibold text-white/85">
-                <ArrowDown className="h-5 w-5 text-brand-500" aria-hidden="true" /> {step.sends}
-              </p>
-            )}
-          </li>
-        ))}
+              {step.sends && i < service.flow.length - 1 && (
+                <p className="flex items-center gap-2 py-3 pl-7 text-sm font-semibold text-white/85">
+                  <ArrowDown className="h-5 w-5 text-brand-500" aria-hidden="true" /> {step.sends}
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </div>
   );
 }
 
 export default function PayrollServicesPage() {
+  const service = getService(slug);
+  const outsourcing = getService("manpower-outsourcing-services");
+  if (!service || !outsourcing) notFound();
+  const text = servicePageText(service);
+  const comparison = [
+    { name: service.name, fit: service.payrollFit, rows: service.compare.map((row) => ({ label: row.label, value: row.payroll })) },
+    {
+      name: outsourcing.shortName,
+      fit: service.outsourcingFit,
+      rows: service.compare.map((row) => ({ label: row.label, value: row.outsourcing })),
+      href: `/services/${outsourcing.slug}`,
+    },
+  ];
   return (
     <>
       <JsonLd data={serviceSchema({ name: service.name, description: service.summary, path })} />
       <PageHero
-        eyebrow="Our Services"
-        title="Payroll Services for Every Business"
-        subtitle={service.summary}
+        eyebrow={text.heroEyebrow}
+        title={text.heroTitle}
+        subtitle={text.heroSubtitle}
         crumbs={[
           { name: "Services", path: "/services" },
           { name: service.name, path },
@@ -132,25 +119,27 @@ export default function PayrollServicesPage() {
         aside={
           <HeroQuoteCard
             dark
-            title="Get a payroll quote"
+            title={text.formTitle}
             note="Response in 24 hours"
             source={`service-${service.slug}`}
             defaultService={service.name}
             businessQuote
-            staffLabel="Number of employees"
+            staffLabel={text.staffLabel}
           />
         }
       >
         <div className="mb-8">
-          <ul className="space-y-3">
-            {heroPoints.map((point) => (
-              <li key={point} className="flex items-start gap-2 text-sm font-medium text-white sm:text-base">
-                <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-500" aria-hidden="true" />
-                {point}
-              </li>
-            ))}
-          </ul>
-          <ContactLink action="call" service={service.name} placement="service-hero" href={site.phoneHref} className="btn-ghost mt-6">
+          {service.heroPoints.length > 0 && (
+            <ul className="mb-6 space-y-3">
+              {service.heroPoints.map((point, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm font-medium text-white sm:text-base">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand-500" aria-hidden="true" />
+                  {point}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ContactLink action="call" service={service.name} placement="service-hero" href={site.phoneHref} className="btn-ghost">
             <Phone className="h-4 w-4" aria-hidden="true" /> Call {site.phone}
           </ContactLink>
         </div>
@@ -162,13 +151,16 @@ export default function PayrollServicesPage() {
           <div className="lg:col-span-7">
             <p className="eyebrow">Overview</p>
             <h2 className="h2 mt-3">
-              You send one fund.
-              <br />
-              Every employee gets paid.
+              {text.overviewTitle.split("\n").map((line, i) => (
+                <Fragment key={i}>
+                  {i > 0 && <br />}
+                  {line}
+                </Fragment>
+              ))}
             </h2>
             <div className="lead mt-6 space-y-5">
-              {service.intro.map((p) => (
-                <p key={p.slice(0, 40)}>{p}</p>
+              {text.intro.map((p, i) => (
+                <p key={i}>{p}</p>
               ))}
             </div>
             <div className="mt-10">
@@ -176,7 +168,7 @@ export default function PayrollServicesPage() {
             </div>
           </div>
           <aside className="lg:col-span-5">
-            <FundFlow />
+            <FundFlow service={service} />
             <a href={site.phoneHref} className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-ink-50 py-3 text-sm font-semibold text-ink-900">
               <Phone className="h-4 w-4 text-brand-600" /> Prefer to talk? {site.phone}
             </a>
@@ -190,12 +182,12 @@ export default function PayrollServicesPage() {
       {/* What the service covers */}
       <section className="section bg-ink-950">
         <div className="container-x">
-          <SectionHeading light eyebrow="What we do" title="What's included in payroll" text="The monthly salary work, from attendance to the final report." />
+          <SectionHeading light eyebrow="What we do" title={text.rolesTitle} text={text.rolesText} />
           <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {service.roles.map((item, i) => {
-              const ItemIcon = includedIcons[i];
+              const ItemIcon = includedIcons[i] ?? CheckCircle2;
               return (
-                <li key={item.title} className="rounded-2xl border border-white/10 bg-white/5 p-6">
+                <li key={i} className="rounded-2xl border border-white/10 bg-white/5 p-6">
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-600 text-white">
                     <ItemIcon className="h-5 w-5" aria-hidden="true" />
                   </span>
@@ -213,10 +205,10 @@ export default function PayrollServicesPage() {
         <div className="container-x grid gap-14 lg:grid-cols-2">
           <div>
             <p className="eyebrow">Benefits</p>
-            <h2 className="h2 mt-3 text-balance">Salary day without the extra work</h2>
+            <h2 className="h2 mt-3 text-balance">{text.benefitsTitle}</h2>
             <div className="mt-8 grid gap-5 sm:grid-cols-2">
-              {service.benefits.map((b) => (
-                <div key={b.title} className="card">
+              {service.benefits.map((b, i) => (
+                <div key={i} className="card">
                   <CheckCircle2 className="h-6 w-6 text-brand-600" aria-hidden="true" />
                   <h3 className="mt-4 font-bold">{b.title}</h3>
                   <p className="mt-1 text-sm text-ink-500">{b.text}</p>
@@ -226,10 +218,10 @@ export default function PayrollServicesPage() {
           </div>
           <div>
             <p className="eyebrow">How it works</p>
-            <h2 className="h2 mt-3 text-balance">Your part and ours, step by step</h2>
+            <h2 className="h2 mt-3 text-balance">{text.processTitle}</h2>
             <ol className="relative mt-8 space-y-6 border-l-2 border-brand-100 pl-8">
               {service.process.map((p, i) => (
-                <li key={p} className="relative">
+                <li key={i} className="relative">
                   <span className="absolute top-0 -left-[45px] flex h-8 w-8 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
                     {i + 1}
                   </span>
@@ -241,24 +233,20 @@ export default function PayrollServicesPage() {
         </div>
       </section>
 
-      <ClientMarquee title="Organisations that trust JIS" />
+      <ClientMarquee title={text.trustTitle} />
 
       {/* Payroll or outsourcing */}
       <section className="section">
         <div className="container-x">
-          <SectionHeading
-            eyebrow="Which one do you need?"
-            title="Payroll services or manpower outsourcing?"
-            text="JIS pays the salaries in both. The difference is whose employees they are."
-          />
+          <SectionHeading eyebrow="Which one do you need?" title={service.compareTitle} text={service.compareText} />
           <div className="mt-12 grid gap-6 lg:grid-cols-2">
             {comparison.map((option) => (
-              <div key={option.name} className={`flex flex-col rounded-2xl border-2 p-6 sm:p-8 ${option.href ? "border-ink-100" : "border-brand-600"}`}>
+              <div key={option.href ?? path} className={`flex flex-col rounded-2xl border-2 p-6 sm:p-8 ${option.href ? "border-ink-100" : "border-brand-600"}`}>
                 <h3 className="text-xl font-bold">{option.name}</h3>
                 <p className="mt-1 text-ink-500">{option.fit}</p>
                 <dl className="mt-6 flex-1 divide-y divide-ink-100 border-y border-ink-100">
-                  {option.rows.map(([label, value]) => (
-                    <div key={label} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
+                  {option.rows.map(({ label, value }, i) => (
+                    <div key={i} className="grid gap-1 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4">
                       <dt className="text-sm text-ink-500">{label}</dt>
                       <dd className="text-sm font-semibold text-ink-900">{value}</dd>
                     </div>
@@ -266,11 +254,11 @@ export default function PayrollServicesPage() {
                 </dl>
                 {option.href ? (
                   <Link href={option.href} className="btn mt-6 self-start border border-ink-100 text-ink-900 hover:border-ink-900">
-                    See manpower outsourcing <ArrowRight className="h-4 w-4" />
+                    See {option.name.toLowerCase()} <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (
                   <ContactLink href="#quote" action="quote" service={service.name} placement="service-comparison" className="btn-primary mt-6 self-start">
-                    Get a payroll quote <ArrowRight className="h-4 w-4" />
+                    {text.formTitle} <ArrowRight className="h-4 w-4" />
                   </ContactLink>
                 )}
               </div>
@@ -279,14 +267,14 @@ export default function PayrollServicesPage() {
         </div>
       </section>
 
-      <Faq faqs={service.faqs} title="Payroll services: FAQs" />
+      <Faq faqs={text.faqs} title={text.faqTitle} />
       <OtherServices current={service.slug} />
 
       <section id="final-quote" className="section scroll-mt-28 bg-brand-600">
         <div className="container-x max-w-3xl">
-          <h2 className="h2 text-white">Want JIS to run your payroll? Get your proposal in 24 hours</h2>
-          <p className="mt-3 mb-8 text-white/85">Tell us how many employees you pay and where you are based.</p>
-          <EnquiryForm variant="red" businessQuote staffLabel="Number of employees" defaultService={service.name} source={`service-${service.slug}-quote`} />
+          <h2 className="h2 text-white">{text.finalTitle}</h2>
+          <p className="mt-3 mb-8 text-white/85">{text.finalText}</p>
+          <EnquiryForm variant="red" businessQuote staffLabel={text.staffLabel} defaultService={service.name} source={`service-${service.slug}-quote`} />
         </div>
       </section>
     </>
