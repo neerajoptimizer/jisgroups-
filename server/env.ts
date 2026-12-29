@@ -14,6 +14,9 @@ export type Env = {
   ENQUIRY_WEBHOOK_URL?: string;
   /** Days an open enquiry blocks a new one from the same phone number or email (default 30; 0 accepts repeats). */
   ENQUIRY_REPEAT_DAYS?: string;
+  /** Sign-in of the lead feed that Google Ads Data Manager fetches; the password has at least 24 characters. */
+  GOOGLE_ADS_FEED_USER?: string;
+  GOOGLE_ADS_FEED_PASSWORD?: string;
   /** Admin dashboard accounts: comma-separated `username:role:hash[:2fa-secret]` entries made with `npm run admin:user`. */
   ADMIN_USERS?: string;
   /** Signs admin sessions; at least 32 random characters. Changing it signs everyone out. */

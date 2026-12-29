@@ -2,6 +2,7 @@ import { isAllowedOrigin, json, type Ctx, type Env } from "../../server/env";
 import { deliverEnquiry, sendEnquiryConfirmation, type Data } from "../../server/mail";
 import { ENQUIRY_ID_RE, EnquiryStoreError, type EnquiryData, type EnquiryStore } from "../../lib/enquiries";
 import { DEFAULT_REPEAT_DAYS, enquiryContactKeys, repeatEnquiryMessage } from "../../lib/enquiry-contact";
+import { adClick, adClickFromCookies, hasAdClick } from "../../lib/ad-click";
 import { site } from "../../lib/site";
 
 // Existing short forms and six-field business quote forms share this endpoint.
@@ -100,11 +101,16 @@ export const onRequestPost = async ({ request, env, enquiryStore, storageOnly = 
     if (contacts.some((key) => knownSender(key))) return alreadyReceived();
   }
 
+  // The ad click that brought this person: the form sends it from the page the ad opened; on later
+  // pages, and for any form that does not send it, it comes from the cookie set there (proxy.ts).
+  const sentClick = adClick((key) => body[key]);
+  const click = hasAdClick(sentClick) ? sentClick : adClickFromCookies(request.headers.get("cookie"));
+
   // A successful response means the lead is durably received, even if a notification provider is unavailable.
   let storedId: string | undefined;
   if (enquiryStore) {
     try {
-      const saved = await enquiryStore.receive(data as EnquiryData, submissionId, storageOnly ? "disabled" : "pending", { repeatWindowMs: repeatMs });
+      const saved = await enquiryStore.receive(data as EnquiryData, submissionId, storageOnly ? "disabled" : "pending", { repeatWindowMs: repeatMs, click });
       if (saved.duplicate) return alreadyReceived();
       storedId = saved.enquiry.id;
       if (!saved.created) return json({ ok: true });

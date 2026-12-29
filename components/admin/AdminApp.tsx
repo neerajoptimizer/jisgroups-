@@ -24,6 +24,7 @@ import { ServicePages } from "./ServicePages";
 import { SettingsEditor } from "./SettingsEditor";
 import { stopLeadAlerts } from "./LeadAlerts";
 import { EnquiriesPage } from "./EnquiriesPage";
+import { GoogleAdsPage } from "./GoogleAdsPage";
 
 // The Markdown editor is the heaviest part of the dashboard: load it only when a post is opened.
 const PostEditor = dynamic(() => import("./PostEditor").then((m) => m.PostEditor), {
@@ -88,7 +89,7 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
   // during reauthentication, keep the existing editor mounted so its unsaved draft survives.
   const contentReady = useRef<number | null>(publishing ? pageKey : null);
   if (publishing) contentReady.current = pageKey;
-  const needsContent = route.page !== "dashboard" && route.page !== "enquiries";
+  const needsContent = route.page !== "dashboard" && route.page !== "enquiries" && route.page !== "google-ads";
   const pageAvailable = !needsContent || publishing;
 
   const go = useCallback(
@@ -242,6 +243,9 @@ function Shell({ user, publishing, storage, enquiriesEnabled, onSignedOut, onSes
     case "enquiries":
       page = <EnquiriesPage key={pageKey} id={route.id} />;
       break;
+    case "google-ads":
+      page = <GoogleAdsPage key={pageKey} />;
+      break;
   }
 
   return (
@@ -326,6 +330,7 @@ function Crumbs({ route }: { route: Route }) {
     parts.push({ label: "Enquiries", to: { page: "enquiries" } });
     if (route.id) parts.push({ label: "Enquiry details" });
   }
+  if (route.page === "google-ads") parts.push({ label: "Google Ads" });
   // Small screens show the open page only, medium ones also the page above it when the trail is long.
   const hidden = (i: number) => (i === parts.length - 1 ? "" : parts.length > 3 && i < parts.length - 2 ? "max-lg:hidden" : "max-md:hidden");
   return (

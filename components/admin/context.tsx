@@ -15,6 +15,7 @@ export type Route =
   /** One service page, by its address on the website. */
   | { page: "service"; path: string }
   | { page: "enquiries"; id?: string }
+  | { page: "google-ads" }
   | { page: "activity" };
 
 export function parseRoute(hash: string): Route {
@@ -26,6 +27,7 @@ export function parseRoute(hash: string): Route {
   if (h === "posts") return { page: "posts" };
   if (h === "activity") return { page: "activity" };
   if (h === "enquiries") return { page: "enquiries" };
+  if (h === "google-ads") return { page: "google-ads" };
   const enquiry = /^enquiries\/([a-zA-Z0-9-]{1,80})$/.exec(h);
   if (enquiry) return { page: "enquiries", id: enquiry[1] };
   const settings = /^settings\/([a-z]+)$/.exec(h);
@@ -54,6 +56,8 @@ export function hashOf(r: Route) {
       return "#/activity";
     case "enquiries":
       return r.id ? `#/enquiries/${r.id}` : "#/enquiries";
+    case "google-ads":
+      return "#/google-ads";
   }
 }
 

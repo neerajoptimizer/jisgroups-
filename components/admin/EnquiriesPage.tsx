@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, CircleAlert, CircleCheck, ExternalLink, Inbox, Loader2, Mail, Phone, RefreshCw, Save } from "lucide-react";
-import type { Enquiry, EnquiryStatus } from "@/lib/enquiries";
+import { AD_CLICK_KEYS } from "@/lib/ad-click";
+import type { Enquiry, EnquiryStatus, LeadStage } from "@/lib/enquiries";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +16,13 @@ import { Spinner } from "./AdminApp";
 import { EnquiriesList } from "./EnquiriesList";
 import { ContactButtons } from "./ContactButtons";
 import { EnquiryReplyPanel, type EnquiryDetailResult, type ReplyDelivery } from "./EnquiryReplyPanel";
-import { EnquiryStatusBadge, enquiryStatusLabels, enquiryDateTime } from "./enquiry-display";
+import { EnquirySource, EnquiryStatusBadge, enquiryStatusLabels, enquiryDateTime } from "./enquiry-display";
+
+const stageLabels: Record<LeadStage, string> = {
+  qualified_at: "First qualified (IST)",
+  converted_at: "First won (IST)",
+  not_qualified_at: "First not qualified (IST)",
+};
 
 export function EnquiriesPage({ id }: { id?: string }) {
   const { isAdmin, enquiriesEnabled } = useAdmin();
@@ -132,9 +139,11 @@ function EnquiryDetail({ id }: { id: string }) {
               {enquiry.data.message && <div className="mt-6 border-t pt-4"><h3 className="text-sm font-medium">Message</h3><p className="mt-2 text-sm whitespace-pre-wrap break-words text-muted-foreground">{enquiry.data.message}</p></div>}
             </CardContent></Card>
             <Card><CardHeader><CardTitle>Submission details</CardTitle></CardHeader><CardContent><dl className="grid grid-cols-2 gap-3 sm:gap-4">
-              <Detail label="Source">{enquiry.data.source || "Website"}</Detail>
+              <Detail label="Source"><EnquirySource value={enquiry.source} /></Detail><Detail label="Form">{enquiry.data.source || "Website"}</Detail>
               <Detail label="Page">{pageHref ? <a href={pageHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1 text-primary hover:underline">{page}<ExternalLink className="mt-0.5 size-3.5 shrink-0" /></a> : page || "—"}</Detail>
               <Detail label="Received (IST)">{enquiryDateTime(enquiry.receivedAt)}</Detail><Detail label="Last updated (IST)">{enquiryDateTime(enquiry.updatedAt)}</Detail>
+              {(Object.entries(stageLabels) as [LeadStage, string][]).map(([stage, label]) => enquiry[stage] && <Detail key={stage} label={label}>{enquiryDateTime(enquiry[stage])}</Detail>)}
+              {AD_CLICK_KEYS.map((key) => enquiry[key] && <Detail key={key} label={`Click ID (${key})`}><span className="font-mono text-xs break-all">{enquiry[key]}</span></Detail>)}
             </dl><p className="mt-5 border-t pt-4 text-xs text-muted-foreground">{notification[enquiry.notification]}</p></CardContent></Card>
           </div>
           <Card className="max-lg:order-first lg:col-span-2"><CardHeader><CardTitle>Follow-up</CardTitle></CardHeader><CardContent>

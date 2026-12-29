@@ -110,6 +110,14 @@ are untouched. Failed, rejected and repeat submissions stay on the form. The tha
 lead: the form sets a short-lived `jis_lead` cookie and `proxy.ts` removes it when serving the page, so opening
 `/thank-you` directly, reloading it or returning to it later sends the visitor to the home page.
 
+Google Ads clicks: opening any page with a `gclid`, `gbraid` or `wbraid` in its address keeps the click IDs
+in the `jis_click` cookie for 90 days (`proxy.ts`; a newer click replaces an earlier one). Every form posts
+to `/api/enquiry`, which saves them with the lead: a form sends those of its own page, otherwise the API reads
+the cookie, so a new form needs nothing extra. Such leads show **Google Ads** as their source in the inbox, others
+**Other**. Admins see them under **Google Ads**, and Google Ads imports the qualified and won ones from a
+password-protected CSV file; see [the lead feed](hosting/node/README.md#google-ads-lead-feed) and the
+[Google Ads setup guide in Hinglish](docs/google-ads-setup-hinglish.md).
+
 The Node API first saves each valid submission to a
 private persistent inbox. Admins can search it, set each enquiry's status and add remarks from the list;
 editors cannot access it. Filter or select enquiries to export CSV, change statuses in bulk, save reply

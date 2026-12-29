@@ -4,9 +4,11 @@ import { isIP } from "node:net";
 import { join } from "node:path";
 import { onRequestGet } from "../../functions/api/captcha";
 import { onRequestPost } from "../../functions/api/enquiry";
+import { ADS_FEED_PATH } from "../../lib/ads-feed";
 import { adminBodyLimit, onAdminRequest } from "../../server/admin";
 import type { AdminStore } from "../../server/admin-store";
 import { ContentDb, contentDb, contentDbPath } from "../../server/content-db";
+import { createAdsFeed } from "../../server/ads-feed";
 import { createDbContentStore } from "../../server/db-content-store";
 import { createEnquiryStore } from "../../server/enquiry-store";
 import { accounts } from "../../server/admin-auth";
@@ -24,6 +26,7 @@ if ((process.env.CAPTCHA_SECRET || "").length < 32) {
 const names = [
   "RECAPTCHA_SITE_KEY", "RECAPTCHA_SECRET_KEY", "CAPTCHA_SECRET", "ENQUIRY_TO_EMAIL",
   "EMAIL_FROM", "ADMIN_REPLY_TO", "BREVO_API_KEY", "RESEND_API_KEY", "ENQUIRY_WEBHOOK_URL", "ENQUIRY_REPEAT_DAYS",
+  "GOOGLE_ADS_FEED_USER", "GOOGLE_ADS_FEED_PASSWORD",
   "ADMIN_USERS", "ADMIN_SESSION_SECRET", "ADMIN_ALLOWED_IPS",
 ] as const;
 const env: Env = Object.fromEntries(names.map((name) => [name, process.env[name]]));
@@ -54,7 +57,8 @@ const enquiryDirectory = localRoot
     ? join(process.env.ProgramData || "C:\\ProgramData", "JISGroup", "enquiries")
     : "/var/lib/jis-group/enquiries");
 const enquiryStore = createEnquiryStore(enquiryDirectory);
-// Beside the leads: the inbox reads only files named by an enquiry ID.
+// Both beside the leads: the inbox reads only files named by an enquiry ID.
+const adsFeed = createAdsFeed(join(enquiryDirectory, "google-ads-feed.json"), enquiryStore, env);
 const push = createPushService(join(enquiryDirectory, "push-devices.json"), site.url, (user) => accounts(env).get(user)?.role === "admin");
 /** Runs in the background: a visitor never waits for it, and a failure never affects the saved lead. */
 function onNewLead(id: string, data: { name?: string; city?: string; service?: string }) {
@@ -125,7 +129,13 @@ const server = createServer(async (req, res) => {
     // Admin dashboard API: its handler checks routes and methods itself. Saves may carry large images.
     const admin = path.startsWith("/api/admin/");
     if (admin) req.setTimeout(90_000);
-    if (!admin && !["/healthz", "/api/captcha", "/api/enquiry"].includes(path)) {
+    if (path === ADS_FEED_PATH && (method === "GET" || method === "HEAD")) {
+      req.resume();
+      const headers = { authorization: req.headers.authorization ?? "", "user-agent": req.headers["user-agent"] ?? "" };
+      await send(res, await adsFeed.respond(new Request(`http://127.0.0.1${path}`, { method, headers }), clientIp(req)));
+      return;
+    }
+    if (!admin && !["/healthz", "/api/captcha", "/api/enquiry", ADS_FEED_PATH].includes(path)) {
       req.resume();
       await send(res, json({ error: "Not found." }, 404));
       return;
@@ -142,7 +152,8 @@ const server = createServer(async (req, res) => {
       return;
     }
     const headers = new Headers();
-    for (const name of admin ? ["origin", "content-type", "cookie"] : ["origin", "content-type"]) {
+    // The enquiry form's cookies include the ad click that brought the visitor (lib/ad-click.ts).
+    for (const name of ["origin", "content-type", "cookie"]) {
       const value = req.headers[name];
       if (typeof value === "string") headers.set(name, value);
     }
@@ -160,7 +171,7 @@ const server = createServer(async (req, res) => {
     if (method !== "POST") req.resume();
     const request = new Request(`http://127.0.0.1${path}${admin ? url.search : ""}`, { method, headers, body });
     const response = admin
-      ? await onAdminRequest({ request, env, ip: clientIp(req), store, enquiryStore, push,
+      ? await onAdminRequest({ request, env, ip: clientIp(req), store, enquiryStore, adsFeed, push,
         replyPreview: !!localRoot && process.env.ADMIN_REPLY_SEND_IN_PREVIEW !== "1" })
       : path === "/api/captcha"
         ? await onRequestGet({ request, env })

@@ -146,8 +146,8 @@ reloads Nginx, and it puts the previous file back if the deployment rolls back. 
 
 - serve built browser files (`/_next/static/`, cached for a year) and the site's own images from disk;
 - send pages, `/_next/image`, uploaded images and `/admin` to the website server (port 3411);
-- send only `/api/captcha`, `/api/enquiry` and `/api/admin/` to the API (port 3410), keeping the Origin
-  header and overwriting forwarded IP headers;
+- send only `/api/captcha`, `/api/enquiry`, `/api/admin/` and `/feeds/google-ads-leads.csv` to the API (port
+  3410), keeping the Origin header and overwriting forwarded IP headers;
 - compress text responses and add the security headers; the dashboard page also gets a strict
   Content-Security-Policy and is never framed or indexed.
 
@@ -185,13 +185,71 @@ Systemd creates the private parent directory for `jisgroup` and allows writes th
 symlinked directories and linked records.
 
 Install the updated unit and reload/restart it when enabling this feature on an existing server. Keep
-the directory outside the release tree and Git. Back it up separately as private customer data;
-switching or rolling back website releases must preserve it. The current adapter runs one Node API
+the directory outside the release tree and Git. Back it up separately as private customer data
+([copies made by each deployment](#copies-of-the-leads)); switching or rolling back website releases must preserve it. The current adapter runs one Node API
 process per data directory; do not point multiple workers at the same directory. If you override the
 path under systemd, provision ownership and a narrowly scoped writable path in the unit as well.
 
 The PHP and Cloudflare adapters use the shared delivery behavior without this Node filesystem store.
 They do not populate the admin inbox unless a separate persistent storage integration is provided.
+
+### Google Ads lead feed
+
+Each lead keeps the Google Ads click that brought it (`gclid`, `gbraid`, `wbraid`, from the form or the
+`jis_click` cookie), a `source` (`Google Ads` with any click ID, else `Other`) and, in UTC, the first time it
+reached a stage: `qualified_at` (`qualified`, `negotiation` or `won`), `converted_at` (`won`) and
+`not_qualified_at` (`not-qualified`). They are saved once and later status changes keep them. Leads are JSON
+files, so there is no database migration: older files stay as they are and count as `Other`.
+
+Google Ads Data Manager fetches these leads every day as an HTTPS source from
+`https://jisgroup.in/feeds/google-ads-leads.csv`, with these columns:
+
+```text
+gclid,gbraid,wbraid,email,phone,conversion_name,conversion_time,value,currency
+```
+
+- Only leads with a click ID. Each row stays for 60 days from its own time and only while the status fits:
+  `Qualified Lead - CRM` for `qualified`, `negotiation` and `won`; `Converted Lead - CRM` for `won` (its
+  qualified row stays too); `Not Qualified - CRM` for `not-qualified`, only while an admin has that setting
+  on (it is off by default). Other statuses send nothing.
+- Times are India time (`2026-12-29 14:30:00+05:30`), emails lowercase, phone numbers `+91XXXXXXXXXX`; an email
+  or number that is not usable is left empty. The rules are in `lib/ads-feed.ts`.
+- The feed has its own sign-in (HTTP Basic), because Data Manager cannot use an admin login. Set
+  `GOOGLE_ADS_FEED_USER` and `GOOGLE_ADS_FEED_PASSWORD` (at least 24 characters) in `/etc/jis-group.env` and
+  restart `jis-group-api`; without them the feed answers 503. Twenty wrong passwords from one address block it
+  for 15 minutes. Responses are `no-store` and `noindex`.
+
+  ```sh
+  # Once, on the server. The password is only shown there: copy it straight into Data Manager.
+  printf '\nGOOGLE_ADS_FEED_USER=google-ads\nGOOGLE_ADS_FEED_PASSWORD=%s\n' "$(openssl rand -hex 24)" | sudo tee -a /etc/jis-group.env
+  sudo systemctl restart jis-group-api
+  ```
+
+  To change the password later, edit that line instead (`sudo nano /etc/jis-group.env`), restart the API and enter
+  the new one in Data Manager.
+
+- **Google Ads** in the dashboard lists the leads with a click ID, the rows in the feed and its last fetch
+  (time, rows and program; any fetch with the right password counts, a HEAD request does not). The setting and
+  the last fetch are in `google-ads-feed.json` in the enquiry directory.
+
+To stop sending leads to Google, remove the password and restart the API; leads keep their click IDs.
+The Google Ads side is described in [the Hinglish setup guide](../../docs/google-ads-setup-hinglish.md).
+
+### Copies of the leads
+
+Before it changes anything, each deployment copies the enquiry directory to
+`/var/backups/jis-group/leads-<UTC time>-<commit>.tar.gz` (readable by root only) and stops if that fails. The ten
+newest copies are kept. Releases from before the lead feed do not know the click IDs and stage times: they show
+every lead, but drop those fields from a lead when they save it. So after going back to such a release, restore
+only what is needed, by hand:
+
+```sh
+sudo tar -tzf /var/backups/jis-group/leads-….tar.gz                                # list the leads in a copy
+sudo systemctl stop jis-group-api
+# Replaces today's version of this one lead with the copy's; without a name it would replace every lead.
+sudo tar -xzpf /var/backups/jis-group/leads-….tar.gz -C /var/lib/jis-group/enquiries ./<lead-id>.json
+sudo systemctl start jis-group-api
+```
 
 ### New-lead alerts
 

@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
-import { ENQUIRY_ID_RE, ENQUIRY_STATUSES, FINISHED_STATUSES, EnquiryStoreError, enquiryReplyRecipient, statusAfterReply, type Enquiry, type EnquiryData, type EnquiryList, type EnquiryNotification, type EnquiryStore, type EnquiryQuery, type EnquiryReply, type EnquirySummary, type EnquiryBulkResult } from "../lib/enquiries";
+import { ENQUIRY_ID_RE, ENQUIRY_STATUSES, FINISHED_STATUSES, LEAD_STAGES, EnquiryStoreError, enquiryReplyRecipient, statusAfterReply, type Enquiry, type EnquiryData, type EnquiryList, type EnquiryNotification, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReply, type EnquirySummary, type EnquiryBulkResult, type LeadStage } from "../lib/enquiries";
+import { adClick, hasAdClick, leadSource } from "../lib/ad-click";
 import { enquiryContactKeys } from "../lib/enquiry-contact";
 
 const queues = new Map<string, Promise<unknown>>();
@@ -10,6 +11,7 @@ const caches = new Map<string, Map<string, { signature: string; record: EnquiryS
 const FIELDS = ["name", "phone", "city", "company", "email", "staffRequired", "service", "message", "source", "page", "formType"] as const;
 const NOTIFICATIONS: EnquiryNotification[] = ["pending", "sent", "failed", "disabled"];
 const REPLY_STATUSES = ["draft", "sending", "sent", "failed", "unknown", "recorded"];
+const STAGES = Object.keys(LEAD_STAGES) as LeadStage[];
 const MAX_RECORD_BYTES = 4 * 1024 * 1024;
 const missing = (error: unknown) => (error as NodeJS.ErrnoException)?.code === "ENOENT";
 const fail = () => new EnquiryStoreError(503, "Enquiry storage is temporarily unavailable. Please try again.");
@@ -112,7 +114,10 @@ export function createEnquiryStore(directory: string): EnquiryStore {
         (reply.providerMessageId !== undefined && (typeof reply.providerMessageId !== "string" || reply.providerMessageId.length > 300))) throw fail();
       seen.add(reply.id);
     }
-    return { id: record.id, receivedAt: record.receivedAt, updatedAt: record.updatedAt, status: record.status, notes: record.notes, data, notification: record.notification, replies };
+    // Leads from before these fields existed simply have none of them; their files are not rewritten.
+    const click = adClick((key) => record[key]);
+    const stages = Object.fromEntries(STAGES.filter((stage) => validDate(record[stage])).map((stage) => [stage, record[stage]]));
+    return { id: record.id, receivedAt: record.receivedAt, updatedAt: record.updatedAt, status: record.status, notes: record.notes, data, notification: record.notification, replies, source: leadSource(click), ...click, ...stages };
   }
 
   async function required(id: string) {
@@ -150,6 +155,16 @@ export function createEnquiryStore(directory: string): EnquiryStore {
 
   const fingerprint = (data: EnquiryData) => createHash("sha256").update(JSON.stringify(normalizeData(data))).digest("hex");
   const advance = (previous: string) => new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString();
+
+  /**
+   * The lead with this status, and the time of each stage it now reaches for the first time. A lead that
+   * was already in a stage before its time was kept gets no time for it: the real one is not known.
+   */
+  function withStatus(enquiry: Enquiry, status: EnquiryStatus): Enquiry {
+    const updatedAt = advance(enquiry.updatedAt);
+    const reached = STAGES.filter((stage) => !enquiry[stage] && LEAD_STAGES[stage].includes(status) && !LEAD_STAGES[stage].includes(enquiry.status));
+    return { ...enquiry, status, updatedAt, ...Object.fromEntries(reached.map((stage) => [stage, updatedAt])) };
+  }
 
   function summary(enquiry: Enquiry): EnquirySummary {
     const { replies, ...rest } = enquiry;
@@ -251,7 +266,8 @@ export function createEnquiryStore(directory: string): EnquiryStore {
       const earlier = windowMs > 0 ? await openRequestFrom(data, windowMs) : null;
       if (earlier) return { enquiry: await required(earlier.id), created: false, duplicate: true };
       const now = new Date().toISOString();
-      const enquiry: Enquiry = { id, receivedAt: now, updatedAt: now, status: "new", notes: "", data, notification, replies: [] };
+      const click = adClick((key) => options.click?.[key]);
+      const enquiry: Enquiry = { id, receivedAt: now, updatedAt: now, status: "new", notes: "", data, notification, replies: [], source: leadSource(click), ...click };
       await write(enquiry);
       return { enquiry, created: true };
     }),
@@ -269,6 +285,8 @@ export function createEnquiryStore(directory: string): EnquiryStore {
       const { matches } = await filtered({ ...query, page: 1, pageSize: 50 });
       return structuredClone(matches.filter((enquiry) => !ids || ids.has(enquiry.id)));
     }),
+    // One unreadable record must not stop Google Ads from getting the others.
+    adLeads: () => serial(async () => structuredClone((await records(true)).filter(hasAdClick)).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))),
     bulkUpdate: (items, status) => serial(async () => {
       if (!Array.isArray(items) || !items.length || items.length > 100 || !ENQUIRY_STATUSES.includes(status)) throw new EnquiryStoreError(400, "Select between 1 and 100 enquiries and a valid status.");
       const normalized = items.map((item) => {
@@ -281,7 +299,7 @@ export function createEnquiryStore(directory: string): EnquiryStore {
         try {
           const enquiry = await required(item.id);
           if (enquiry.updatedAt !== item.updatedAt) throw new EnquiryStoreError(409, "Someone else updated this enquiry. Reload it before saving.");
-          const updated = enquiry.status === status ? enquiry : { ...enquiry, status, updatedAt: advance(enquiry.updatedAt) };
+          const updated = enquiry.status === status ? enquiry : withStatus(enquiry, status);
           if (updated !== enquiry) await write(updated);
           result.updated.push(summary(updated));
         } catch (error) {
@@ -297,7 +315,7 @@ export function createEnquiryStore(directory: string): EnquiryStore {
       if (enquiry.updatedAt !== input.updatedAt) throw new EnquiryStoreError(409, "Someone else updated this enquiry. Reload it before saving.");
       const notes = input.notes.trim();
       if (enquiry.status === input.status && enquiry.notes === notes) return enquiry;
-      const updated = { ...enquiry, status: input.status, notes, updatedAt: advance(enquiry.updatedAt) };
+      const updated = { ...withStatus(enquiry, input.status), notes };
       await write(updated);
       return updated;
     }),
