@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CircleCheck, Loader2, Phone, Send } from "lucide-react";
+import { adClickFromQuery } from "@/lib/ad-click";
 import { enquiryContactKeys, repeatEnquiryMessage } from "@/lib/enquiry-contact";
 import { openThankYouPage, trackContact, trackLead } from "@/lib/track";
 import { useSiteContact } from "./SiteContact";
@@ -116,7 +117,8 @@ export function EnquiryForm({
       const res = await fetch("/api/enquiry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...payload, submissionId: submission.current.id }),
+        // The click IDs of an ad that opened this page. On later pages the server has them in a cookie (proxy.ts).
+        body: JSON.stringify({ ...payload, ...adClickFromQuery(window.location.search), submissionId: submission.current.id }),
       });
       const json = await res.json().catch(() => ({}));
       if (res.status === 409 && json.duplicate === true) {

@@ -16,6 +16,7 @@ import {
   LogOut,
   MapPin,
   MessageSquareQuote,
+  MousePointerClick,
   Newspaper,
   Plus,
   Search,
@@ -131,6 +132,7 @@ export function AppSidebar({ route, onSignOut }: { route: Route; onSignOut: () =
             <SidebarMenu>
               {item({ page: "dashboard" }, "Dashboard", LayoutDashboard)}
               {isAdmin && item({ page: "enquiries" }, "Enquiries", Inbox)}
+              {isAdmin && item({ page: "google-ads" }, "Google Ads", MousePointerClick)}
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={route.page === "posts" || route.page === "post"} tooltip="Blog posts">
                   <a

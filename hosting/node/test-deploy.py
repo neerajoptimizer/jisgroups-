@@ -37,6 +37,11 @@ class DeploymentTest(unittest.TestCase):
         (self.units / "jis-group-api.service").write_text("old api unit\n")
         self.expected_units = {"jis-group-api.service": "old api unit\n"}
         self.cache = self.root / "cache"
+        self.leads = self.root / "leads"
+        self.leads.mkdir()
+        (self.leads / "lead.json").write_text('{"name": "a lead"}\n')
+        (self.leads / ".enquiry-1.tmp").write_text("half written")
+        self.backups = self.root / "backups"
         self.mode = self.root / "mode"
         self.mode.write_text("success")
         # Restarts, by the release current at the time; every systemctl and nginx call, in order.
@@ -107,6 +112,8 @@ else: print("<html>JIS</html>")
             "readonly NGINX_ROUTES=/etc/nginx/snippets/jis-group-routes.conf": f"readonly NGINX_ROUTES={shlex.quote(str(self.routes))}",
             "readonly UNIT_DIR=/etc/systemd/system": f"readonly UNIT_DIR={shlex.quote(str(self.units))}",
             "readonly CACHE_DIR=/var/cache/jis-group": f"readonly CACHE_DIR={shlex.quote(str(self.cache))}",
+            "readonly LEADS_DIR=/var/lib/jis-group/enquiries": f"readonly LEADS_DIR={shlex.quote(str(self.leads))}",
+            "readonly BACKUP_DIR=/var/backups/jis-group": f"readonly BACKUP_DIR={shlex.quote(str(self.backups))}",
             "readonly SYSTEMCTL=/usr/bin/systemctl": f"readonly SYSTEMCTL={shlex.quote(str(self.fake_systemctl))}",
             "readonly NGINX=/usr/sbin/nginx": f"readonly NGINX={shlex.quote(str(self.fake_nginx))}",
             "readonly CURL=/usr/bin/curl": f"readonly CURL={shlex.quote(str(self.fake_curl))}",
@@ -161,6 +168,8 @@ else: print("<html>JIS</html>")
         result = subprocess.run(["bash", str(self.script), RELEASE, str(archive), checksum], capture_output=True, text=True, timeout=25)
         self.assertFalse(list(self.site.glob(".staging-*")), result.stderr)
         self.assertTrue((self.old / "old-content").is_file(), result.stderr)
+        self.assertEqual((self.leads / "lead.json").read_text(), '{"name": "a lead"}\n')
+        self.assertFalse(list(self.root.glob("backups/*.incoming")), "no half-made copy of the leads is left")
         return result
 
     def assert_prior_release(self):
@@ -308,6 +317,53 @@ else: print("<html>JIS</html>")
         self.assertEqual(result.returncode, 0, result.stderr)
         kept = {path.name for path in releases.iterdir()}
         self.assertEqual(kept, {RELEASE, "previous-release", *(path.name for path in old[-5:])})
+
+    def backup_files(self):
+        return sorted(path.name for path in self.backups.iterdir()) if self.backups.is_dir() else []
+
+    def test_leads_are_copied_before_any_change(self):
+        for mode in ["success", "public-fails"]:
+            with self.subTest(mode=mode):
+                self.setUp()
+                self.mode.write_text(mode)
+                self.deploy()
+                [name] = self.backup_files()
+                self.assertRegex(name, r"^leads-\d{8}T\d{6}Z-a{12}\.tar\.gz$")
+                self.assertEqual((self.backups / name).stat().st_mode & 0o777, 0o600)
+                self.assertEqual(self.backups.stat().st_mode & 0o777, 0o700)
+                with tarfile.open(self.backups / name) as copy:
+                    self.assertEqual([member.name for member in copy.getmembers() if member.isfile()], ["./lead.json"])
+                    self.assertEqual(copy.extractfile("./lead.json").read(), (self.leads / "lead.json").read_bytes())
+
+    def test_leads_that_cannot_be_copied_stop_the_deployment(self):
+        self.backups.write_text("a file where the backup folder should be")
+        result = self.deploy()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("The leads could not be backed up", result.stderr)
+        self.assert_prior_release()
+        self.assertEqual(self.call_log(), ["nginx -T"], "stopped before systemd or Nginx changed")
+
+    def test_server_without_leads_deploys(self):
+        (self.leads / "lead.json").rename(self.root / "lead.json")
+        (self.leads / ".enquiry-1.tmp").unlink()
+        self.leads.rmdir()
+        archive = self.artifact()
+        checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+        result = subprocess.run(["bash", str(self.script), RELEASE, str(archive), checksum], capture_output=True, text=True, timeout=25)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.backup_files(), [])
+
+    def test_old_copies_of_the_leads_are_pruned(self):
+        self.backups.mkdir()
+        old = [f"leads-202601{day:02d}T000000Z-{'b' * 12}.tar.gz" for day in range(1, 13)]
+        for name in [*old, "content-2026-01-01.db"]:
+            (self.backups / name).write_text("kept by hand or by an earlier deployment")
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        files = self.backup_files()
+        self.assertEqual(files[0], "content-2026-01-01.db", "other backups are not touched")
+        self.assertEqual(files[1:10], old[-9:])
+        self.assertEqual(len(files), 11, "ten copies of the leads, the new one included")
 
     def test_checksum_failure_does_not_switch_or_restart(self):
         result = self.deploy(checksum="0" * 64)

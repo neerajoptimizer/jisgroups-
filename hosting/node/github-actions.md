@@ -83,7 +83,9 @@ verified before upload and again on the VPS. Actions are pinned to commit hashes
 ```
 
 It locks deployment and checks that Node.js loads `node:sqlite` (22.12 or newer)
-and that Nginx includes the routes file it installs.
+and that Nginx includes the routes file it installs. It then copies the leads to
+`/var/backups/jis-group` ([how to restore them](README.md#copies-of-the-leads)) and stops
+if that fails.
 It installs the release's systemd units when they are new or changed (then
 `daemon-reload` and `enable`), atomically switches `current`, restarts
 `jis-group-web` and `jis-group-api`, waits until both answer locally,

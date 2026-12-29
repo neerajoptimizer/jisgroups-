@@ -1,14 +1,16 @@
 // Run after `npm run build` and `npm run build:api`. Starts the production website (the Next.js
 // standalone server) and the API on one temporary content database, as they run on the server, then
 // checks that admin saves are on the website at once, that uploads are served and optimised, that
-// pages carry what fast loading (LCP) depends on, and that the website stays up without its
-// database. Loopback only: temporary files, no messages sent.
+// pages carry what fast loading (LCP) depends on, that the click ID of a Google ad is kept from any
+// page, and that the website stays up without its database. Loopback only: temporary files, no
+// messages sent.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { adClickFromCookies } from "../../build/node/lib/ad-click.js";
 import { hashPassword } from "../../build/node/server/admin-auth.js";
 
 const standalone = resolve(".next/standalone");
@@ -189,6 +191,29 @@ try {
   assert.match(thanks.response.headers.get("set-cookie") || "", /^jis_lead=;.*Path=\/thank-you.*(Max-Age=0|Expires=Thu, 01 Jan 1970)/i, "Serving it removes the lead cookie, so a reload counts no second conversion");
   assert.match(thanks.response.headers.get("cache-control") || "", /no-store/);
 
+  // ---- Any page opened from a Google ad keeps its click ID for 90 days, for the forms sent later ----
+  const clickCookies = async (path, status, headers) =>
+    (await get(web.base, path, status, headers)).response.headers.getSetCookie().filter((line) => line.startsWith("jis_click="));
+  const adPages = ["/", "/about", "/services", "/services/payroll-services", "/services/security-guard-services/noida", "/locations", "/locations/noida", "/industries", "/blog", "/clients", "/faq", "/contact", "/get-a-quote"];
+  for (const path of [...adPages, "/not-a-page", "/services/not-a-service"]) {
+    const status = path.includes("/not-a-") ? 404 : 200;
+    for (const key of ["gclid", "gbraid", "wbraid"]) {
+      const [line, ...others] = await clickCookies(`${path}?utm_source=google&${key}=Web-Smoke_${key}`, status);
+      assert.ok(line && !others.length, `${path} keeps ${key} in one cookie`);
+      const [cookie, ...attributes] = line.split("; ");
+      assert.deepEqual(adClickFromCookies(cookie), { [key]: `Web-Smoke_${key}` }, "The API reads the ID back exactly as the ad sent it");
+      const sent = attributes.map((attribute) => attribute.toLowerCase());
+      for (const attribute of ["path=/", "max-age=7776000", "secure", "httponly", "samesite=lax"]) assert.ok(sent.includes(attribute), `${path}: ${attribute} in ${line}`);
+    }
+  }
+  const [allThree] = await clickCookies("/contact?gclid=A.1&gbraid=B~2&wbraid=C-3");
+  assert.deepEqual(adClickFromCookies(allThree.split("; ")[0]), { gclid: "A.1", gbraid: "B~2", wbraid: "C-3" });
+  // Without a usable ID nothing is set, so a cookie from an earlier ad stays as it is.
+  for (const query of ["", "?utm_source=google", "?gclid=", "?gclid=%3Cscript%3E", "?gclid=a%0D%0Ab", `?gclid=${"x".repeat(513)}`]) {
+    for (const path of ["/", "/services/payroll-services"]) assert.deepEqual(await clickCookies(path + query), [], `${path}${query.slice(0, 40)} sets no click cookie`);
+  }
+  assert.deepEqual(await clickCookies("/thank-you?gclid=test-click", 200, { Cookie: "jis_lead=1" }), []);
+
   // ---- A settings save is on the website with the next request ----
   const current = await (await admin("/settings")).json();
   const settings = structuredClone(current.settings);
@@ -311,7 +336,7 @@ try {
   await stop(fallback.child);
 
   await Promise.all([stop(web.child), stop(api.child)]);
-  console.log(`Website checks passed: the Next.js server and the API on one content database, saves live with the next request (${liveIn} ms), page titles, service and city pages, posts, drafts, deletes, the sitemap, uploaded images (served, cached, optimised to AVIF), full server-rendered 404 pages, hero preload and idle Tag Manager, and pages kept up without the database. Temporary files and loopback servers only.`);
+  console.log(`Website checks passed: the Next.js server and the API on one content database, saves live with the next request (${liveIn} ms), page titles, service and city pages, posts, drafts, deletes, the sitemap, uploaded images (served, cached, optimised to AVIF), ad click IDs kept from every kind of page, full server-rendered 404 pages, hero preload and idle Tag Manager, and pages kept up without the database. Temporary files and loopback servers only.`);
 } finally {
   await Promise.all([...children].map(stop));
   // The only recursive removal is the exact generated fixture directly inside the OS temp folder.

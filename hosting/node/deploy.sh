@@ -2,6 +2,7 @@
 # Install a tested artifact: the website server (web/), the API (build/node/), and the systemd units
 # and Nginx routes that match them. Units and routes are installed only when new or changed, and put
 # back if the deployment rolls back. The Nginx server block, TLS and the secrets stay on the VPS.
+# The leads stay too; a private copy of them is made before anything changes.
 set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
@@ -11,6 +12,8 @@ readonly ENV_FILE=/etc/jis-group.env
 readonly NGINX_ROUTES=/etc/nginx/snippets/jis-group-routes.conf
 readonly UNIT_DIR=/etc/systemd/system
 readonly CACHE_DIR=/var/cache/jis-group
+readonly LEADS_DIR=/var/lib/jis-group/enquiries
+readonly BACKUP_DIR=/var/backups/jis-group
 readonly SYSTEMCTL=/usr/bin/systemctl
 readonly NGINX=/usr/sbin/nginx
 readonly CURL=/usr/bin/curl
@@ -21,6 +24,8 @@ readonly JOURNALCTL=/usr/bin/journalctl
 readonly REQUIRE_ROOT=1
 # Older releases kept for a manual rollback, besides the current and the previous one.
 readonly KEEP_RELEASES=5
+# Copies of the leads kept, one per deployment.
+readonly KEEP_BACKUPS=10
 readonly UNITS=(jis-group-web.service jis-group-api.service)
 
 fail() { printf 'Deployment failed: %s\n' "$*" >&2; exit 1; }
@@ -54,6 +59,7 @@ switched=0
 units_changed=0
 routes_changed=0
 committed=0
+backup=''
 
 api_ready() {
     "$SYSTEMCTL" is-active --quiet jis-group-api &&
@@ -124,6 +130,29 @@ put_file() {
     install -m 644 -- "$1" "$incoming" &&
         "$CHOWN" root:root "$incoming" &&
         mv -f -- "$incoming" "$2"
+}
+
+# Copies the leads as they are before this release, to restore by hand if it or a rollback damages them
+# (see hosting/node/README.md). Called in an || list: every step checks its own result.
+backup_leads() {
+    local status=0
+    [[ -d $LEADS_DIR ]] || return 0
+    install -d -m 700 -- "$BACKUP_DIR" || return 1
+    backup="$BACKUP_DIR/leads-$(date -u +%Y%m%dT%H%M%SZ)-${release_id:0:12}.tar.gz"
+    (umask 077; tar -czf "$backup.incoming" --exclude='*.tmp' -C "$LEADS_DIR" .) || status=$?
+    # Status 1 only means that a lead was saved while tar was reading.
+    (( status <= 1 )) || return 1
+    mv -f -- "$backup.incoming" "$backup"
+}
+
+# Keeps the newest copies of the leads and removes older ones; other files there are not touched.
+prune_backups() {
+    local kept=0 file
+    [[ -d $BACKUP_DIR ]] || return 0
+    while IFS= read -r file; do
+        kept=$((kept + 1))
+        if (( kept > KEEP_BACKUPS )); then rm -f -- "$file"; fi
+    done < <(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type f -name 'leads-*.tar.gz' | sort -r)
 }
 
 # Installs the release's systemd units that are new or changed. What they replace is kept in
@@ -224,6 +253,7 @@ finish() {
     [[ ! -L $next_link ]] || unlink -- "$next_link"
     [[ ! -L $rollback_link ]] || unlink -- "$rollback_link"
     rm -f -- "$NGINX_ROUTES.incoming-$release_id"
+    [[ -z $backup ]] || rm -f -- "$backup.incoming"
     for unit in "${UNITS[@]}"; do rm -f -- "$UNIT_DIR/$unit.incoming-$release_id"; done
     if [[ -n $staging && $staging == "$SITE_ROOT/.staging-$release_id."* && -d $staging && ! -L $staging ]]; then
         rm -rf -- "$staging"
@@ -335,6 +365,7 @@ unset nginx_dump
 # Optimised images stay in the website service's cache directory across releases.
 ln -s -- "$CACHE_DIR" "$staging/site/web/.next/cache"
 install -m 600 -- "$NGINX_ROUTES" "$staging/routes-before.conf"
+backup_leads || fail 'The leads could not be backed up, so nothing was changed.'
 install_units || fail 'The systemd units could not be installed; restoring the previous ones.'
 mv -- "$staging/site" "$release"
 ln -s -- "$release" "$next_link"
@@ -373,4 +404,5 @@ done
 (( ready == 1 )) || { report_failure public_ready; fail 'Release readiness failed; rolling back.'; }
 committed=1
 prune_releases || printf 'Note: older releases could not all be removed from %s/releases.\n' "$SITE_ROOT" >&2
+prune_backups || printf 'Note: older copies of the leads could not all be removed from %s.\n' "$BACKUP_DIR" >&2
 printf 'Deployed %s to https://jisgroup.in (previous release retained: %s)\n' "$release_id" "$previous"

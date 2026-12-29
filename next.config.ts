@@ -47,6 +47,7 @@ export default function nextConfig(phase: string): NextConfig {
         { source: "/api/admin/:path*", destination: `${api}/api/admin/:path*` },
         { source: "/api/captcha", destination: `${api}/api/captcha` },
         { source: "/api/enquiry", destination: `${api}/api/enquiry` },
+        { source: "/feeds/google-ads-leads.csv", destination: `${api}/feeds/google-ads-leads.csv` },
       ];
     },
   };

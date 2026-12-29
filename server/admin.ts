@@ -4,7 +4,9 @@ import { accounts, adminConfigured, clearedCookie, sessionCookie, sessionUser, v
 import { inScope, StoreError, type AdminStore, type Upload, type UploadScope } from "./admin-store";
 import { isAllowedOrigin, json as responseJson, type Env } from "./env";
 import { ENQUIRY_STATUSES, EnquiryStoreError, type EnquiryStatus, type EnquiryStore, type EnquiryQuery, type EnquiryReplyInput } from "../lib/enquiries";
+import type { AdsFeed } from "./ads-feed";
 import { enquiriesCsv } from "./enquiry-csv";
+import { Limiter } from "./limiter";
 import { PushInputError, type PushService } from "./push";
 import { getReplyDelivery, sendEnquiryReply } from "./mail";
 
@@ -38,6 +40,7 @@ const ROUTES: Record<string, { methods: ("GET" | "POST")[]; role?: Role }> = {
   "/enquiries/export.csv": { methods: ["GET"], role: "admin" },
   "/enquiries/bulk": { methods: ["POST"], role: "admin" },
   "/enquiry/reply": { methods: ["POST"], role: "admin" },
+  "/google-ads": { methods: ["GET", "POST"], role: "admin" },
   "/push": { methods: ["GET", "POST"], role: "admin" },
 };
 
@@ -46,29 +49,6 @@ const MAX_IMAGES = 24;
 const MAX_IMAGE_BASE64 = 4_200_000; // ≈3 MB decoded
 const SHA_RE = /^[0-9a-f]{40}$/;
 
-/** Counts events per key in a fixed window (in memory: the API runs as one process). */
-class Limiter {
-  private hits = new Map<string, { n: number; t: number }>();
-  constructor(
-    private max: number,
-    private windowMs: number,
-  ) {}
-  count(key: string) {
-    const h = this.hits.get(key);
-    return h && Date.now() - h.t < this.windowMs ? h.n : 0;
-  }
-  add(key: string) {
-    const now = Date.now();
-    const h = this.hits.get(key);
-    if (h && now - h.t < this.windowMs) return ++h.n;
-    if (this.hits.size > 10_000) this.hits.clear();
-    this.hits.set(key, { n: 1, t: now });
-    return 1;
-  }
-  over(key: string) {
-    return this.count(key) >= this.max;
-  }
-}
 // Sign-in attempts: 10 per IP, and 10 failures per username (against password guessing spread over many IPs).
 const ipAttempts = new Limiter(10, 15 * 60_000);
 const userFailures = new Limiter(10, 15 * 60_000);
@@ -138,7 +118,7 @@ function storeFailure(e: unknown) {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function onAdminRequest({ request, env, ip, store: injectedStore, enquiryStore, push, replyPreview = false }: { request: Request; env: Env; ip: string; store?: AdminStore; enquiryStore?: EnquiryStore; push?: PushService; replyPreview?: boolean }): Promise<Response> {
+export async function onAdminRequest({ request, env, ip, store: injectedStore, enquiryStore, adsFeed, push, replyPreview = false }: { request: Request; env: Env; ip: string; store?: AdminStore; enquiryStore?: EnquiryStore; adsFeed?: AdsFeed; push?: PushService; replyPreview?: boolean }): Promise<Response> {
   const url = new URL(request.url);
   const route = url.pathname.replace(/^\/api\/admin/, "").replace(/\/$/, "");
   const method = request.method;
@@ -203,6 +183,19 @@ export async function onAdminRequest({ request, env, ip, store: injectedStore, e
       if (error instanceof PushInputError) return json({ error: error.message }, 400);
       console.error("[admin] Lead alert settings could not be read or saved.");
       return json({ error: "Could not change lead alerts. Please try again." }, 503);
+    }
+  }
+
+  // Leads from Google ads and the file Google Ads imports them from (lib/ads-feed.ts).
+  if (route === "/google-ads") {
+    if (!adsFeed) return json({ error: "The enquiry inbox is not configured on this server." }, 503);
+    if (method === "POST" && typeof body.notQualified !== "boolean") return json({ error: "Invalid setting." }, 400);
+    try {
+      if (method === "POST") await adsFeed.sendNotQualified(body.notQualified as boolean);
+      return json(await adsFeed.overview());
+    } catch {
+      console.error("[admin] The Google Ads leads or setting could not be read or saved.");
+      return json({ error: "Could not read or save the Google Ads details. Please try again." }, 503);
     }
   }
 

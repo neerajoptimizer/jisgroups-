@@ -1,3 +1,4 @@
+import type { LeadSource } from "@/lib/ad-click";
 import type { EnquiryStatus } from "@/lib/enquiries";
 import { Badge } from "@/components/ui/badge";
 
@@ -20,6 +21,11 @@ export const enquiryStatusClass: Record<EnquiryStatus, string> = {
 export function enquiryDateTime(value: string) {
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }) : "—";
+}
+
+/** Leads from Google ads stand out. */
+export function EnquirySource({ value }: { value: LeadSource }) {
+  return value === "Google Ads" ? <Badge variant="secondary">{value}</Badge> : <>{value}</>;
 }
 
 export function EnquiryStatusBadge({ value }: { value: EnquiryStatus }) {
